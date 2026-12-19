@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-18
+
+### Added
+
+- 21:43 - **Daily keep-alive for both Supabase projects.** Supabase pauses a free project after about a week of low activity, and a paused project is fully offline. Once a day, the site now sends 5 tiny read requests to the live and dev databases ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts), [vercel.json](vercel.json)). Each is pinged separately, so one being down doesn't stop the other, and a failed ping shows as a failed run in Vercel. Only Vercel can trigger it, via `CRON_SECRET`. Needs `DEV_SUPABASE_URL` and `DEV_SUPABASE_PUBLISHABLE_KEY` in Vercel (Production). It can't wake a project that is already paused: resume that from the Supabase dashboard.
+
 ## 2026-09-23
 
 ### Added
