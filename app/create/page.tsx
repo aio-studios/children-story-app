@@ -25,7 +25,7 @@ import { HomeScreen } from "@/components/HomeScreen";
 import { SetupDeck } from "@/components/SetupDeck";
 import { AppShell } from "@/components/AppShell";
 import { SaveStorySheet } from "@/components/SaveStorySheet";
-import { isSignInAskSnoozed, isStoryFinished, slotArrivesFinished, snoozeSignInAsk } from "@/lib/signInPrompt";
+import { isSignInAskSnoozed, isSignInUnderWay, isStoryFinished, slotArrivesFinished, snoozeSignInAsk } from "@/lib/signInPrompt";
 import { useSession } from "@/lib/useSession";
 import { evictBeyondLimit, markOpened, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
 import { deleteCoverBlob } from "@/lib/coverBlob";
@@ -189,6 +189,21 @@ function CreateApp() {
   const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
 
   const [importsSettled, setImportsSettled] = useState(0);
+  const importNoticeText =
+    importNotice &&
+    (importNotice.status === "saved"
+      ? `We saved “${importNotice.title}” to your library.`
+      : `Your library is full, so “${importNotice.title}” is only on this device, until you open or make another one. Delete a story from your library to make room for it.`);
+
+  // What the sign-in sheet says once someone is in. No notice after the import has settled means either
+  // another tab saved the story first, or the save failed and the next visit will try again.
+  const signInResultText =
+    importNoticeText ??
+    (importsSettled === 0
+      ? null
+      : continueStory && !continueStory.id
+        ? "We couldn't save this story just yet. It's still on this device, and we'll try again next time you open Storykins."
+        : "Your story is in your library.");
 
   // Runs when a session is first seen: on landing here from the email link, and in a tab that was left
   // open as a guest when the link was opened in another one.
@@ -219,6 +234,13 @@ function CreateApp() {
     // Once per settled import.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [importsSettled]);
+
+  // Seen on Home once is enough; coming back later shouldn't announce it again. Cleared on the way out
+  // rather than on arrival, so a save that happened mid-story is still announced the first time.
+  useEffect(() => {
+    if (view !== "home") return;
+    return () => setImportNotice(null);
+  }, [view]);
 
   // ---- The end-of-story ask (#92, Step 7) ----
   // Offered to a guest who has just *finished* a story - the one moment they have both seen what the
@@ -680,11 +702,19 @@ function CreateApp() {
     void advanceInteractive(lastActionRef.current);
   }
 
+  // Done with the story on screen: empties the continue slot and deletes the cover that orphans (#46).
+  // Not while a sign-in is under way and the story has no library row yet - the slot is what signing in
+  // saves. It stays until the next story replaces it.
+  function clearFinishedStory() {
+    if (isSignInUnderWay() && continueStory && !continueStory.id) return;
+    discardCover(coverUrl);
+    clearContinueStory();
+  }
+
   // Leaving a finished interactive story ("Make another story") - same cleanup as the classic
   // "Back to setup", then a fresh Setup from step 1.
   function handleInteractiveExit() {
-    discardCover(coverUrl);
-    clearContinueStory();
+    clearFinishedStory();
     // The library keeps its copy; we just stop tracking it, so the next story is its own row.
     releaseSavedRow();
     interactiveStoryRef.current = null;
@@ -699,9 +729,7 @@ function CreateApp() {
   // Regenerating overwrites it instead (handled inside generateStory), and navigating Home via the
   // nav menu deliberately does NOT clear it, so Home can still offer to resume this story.
   function handleBackToSetupFromReader() {
-    // Clearing the slot orphans this story's cover Blob - delete it too (#46).
-    discardCover(coverUrl);
-    clearContinueStory();
+    clearFinishedStory();
     // The library keeps its copy; we just stop tracking it, so the next story is its own row.
     releaseSavedRow();
     setGenerationError(null);
@@ -883,8 +911,6 @@ function CreateApp() {
 
   function handleNavigateHome() {
     abandonInFlightGeneration();
-    // Seen once is enough; coming back Home later shouldn't announce it again.
-    setImportNotice(null);
     // Stop tracking this library row. Without this, the next story generated would be treated as a
     // regenerate of this one and overwrite it in place - losing a story the user had already read.
     releaseSavedRow();
@@ -967,11 +993,10 @@ function CreateApp() {
         </p>
       )}
 
-      {view === "home" && user && importNotice && (
+      {/* A "library is full" note is out of date once the slot holds a story that did get saved. */}
+      {view === "home" && user && importNoticeText && !(importNotice?.status === "full" && continueStory?.id) && (
         <p className="sk-import-note" role="status">
-          {importNotice.status === "saved"
-            ? `We saved “${importNotice.title}” to your library.`
-            : `Your library is full, so “${importNotice.title}” is only on this device, until you open or make another one. Delete a story from your library to make room for it.`}
+          {importNoticeText}
         </p>
       )}
 
@@ -1081,15 +1106,21 @@ function CreateApp() {
 
       {/* The ask. Gated on `view === "success"` as well as on `askOpen`, because the classic reader
           fires one last progress save as it unmounts - without the gate, leaving a finished story
-          for Home would pop the sheet over Home. `!user` also closes it the moment a session
-          arrives, so signing in elsewhere doesn't leave a stale pitch on screen. */}
-      {askOpen && view === "success" && !sessionLoading && !user && (
+          for Home would pop the sheet over Home. Once a session arrives, here or from another tab, the
+          pitch gives way to what happened to the story. */}
+      {askOpen && view === "success" && !sessionLoading && (
         <SaveStorySheet
           onDismiss={() => {
             snoozeSignInAsk();
             setAskOpen(false);
           }}
-          onClose={() => setAskOpen(false)}
+          onClose={() => {
+            setAskOpen(false);
+            // The sheet already said it; Home doesn't need to say it again.
+            setImportNotice(null);
+          }}
+          signedIn={!!user}
+          result={signInResultText}
         />
       )}
     </AppShell>

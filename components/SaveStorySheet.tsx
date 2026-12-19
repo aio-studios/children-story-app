@@ -11,11 +11,14 @@ import { SignInForm } from "./SignInForm";
 type SaveStorySheetProps = {
   /** "Not now", Escape, or a tap on the scrim. The caller decides what that costs (a snooze). */
   onDismiss: () => void;
-  /** Dismissed after the link is already sent - the same close, but not a refusal. */
+  /** Dismissed after the email is already sent - the same close, but not a refusal. */
   onClose: () => void;
+  /** Signed in while the sheet was open. `result` is what happened to the story, once known. */
+  signedIn: boolean;
+  result: string | null;
 };
 
-export function SaveStorySheet({ onDismiss, onClose }: SaveStorySheetProps) {
+export function SaveStorySheet({ onDismiss, onClose, signedIn, result }: SaveStorySheetProps) {
   // Once the link is away, "Not now" is the wrong label and the wrong meaning: this person is
   // mid-sign-in, waiting on an email, not declining. Relabel, and don't snooze on the way out.
   const [sent, setSent] = useState(false);
@@ -24,7 +27,7 @@ export function SaveStorySheet({ onDismiss, onClose }: SaveStorySheetProps) {
 
   // One exit, three ways to reach it: the button, Escape, and the scrim. They must agree, or
   // tapping outside the sheet would quietly cost a week of asks that "Not now" charges honestly.
-  const dismiss = sent ? onClose : onDismiss;
+  const dismiss = sent || signedIn ? onClose : onDismiss;
 
   // Matches the Library's delete dialog: Escape closes, and the listener re-binds when the handler
   // it calls changes, rather than holding the first render's closure forever.
@@ -44,6 +47,12 @@ export function SaveStorySheet({ onDismiss, onClose }: SaveStorySheetProps) {
     sheetRef.current?.focus();
     return () => focusBeforeRef.current?.focus?.();
   }, []);
+
+  // Signing in swaps the form out from under the focused field, which would drop focus to the page
+  // behind the sheet.
+  useEffect(() => {
+    if (signedIn) sheetRef.current?.focus();
+  }, [signedIn]);
 
   // Stop the story scrolling behind the scrim. `overflow: hidden` rather than `position: fixed` on
   // purpose - the latter resets scrollY, and the reader computes its saved reading position from it.
@@ -67,22 +76,38 @@ export function SaveStorySheet({ onDismiss, onClose }: SaveStorySheetProps) {
         onClick={(event) => event.stopPropagation()}
       >
         <span className="sk-sheet-grab" aria-hidden="true" />
-        <h2 className="sk-sheet-title" id="sk-sheet-title">
-          Start your story library?
-        </h2>
-        <p className="sk-sheet-body">
-          Right now it only lives on this device, until you make the next one. Add your email and we&apos;ll
-          save this story, and every one you make after it, to your library on any device.
-        </p>
-        <SignInForm className="sk-sheet-form" onSent={() => setSent(true)} />
-        <button type="button" className="sk-nav-btn sk-sheet-dismiss" onClick={dismiss}>
-          {sent ? "Close" : "Not now"}
-        </button>
-        <p className="sk-sheet-fine">
-          {sent
-            ? "Open the link on this device, in this browser, so this story comes with you."
-            : "No password. We email a link that signs you in."}
-        </p>
+        {signedIn ? (
+          <>
+            <h2 className="sk-sheet-title" id="sk-sheet-title">
+              You&apos;re signed in
+            </h2>
+            <p className="sk-sheet-body" role="status">
+              {result ?? "Saving your story…"}
+            </p>
+            <button type="button" className="sk-nav-btn sk-nav-btn-primary sk-sheet-done" onClick={dismiss}>
+              Done
+            </button>
+          </>
+        ) : (
+          <>
+            <h2 className="sk-sheet-title" id="sk-sheet-title">
+              Start your story library?
+            </h2>
+            <p className="sk-sheet-body">
+              Right now it only lives on this device, until you make the next one. Add your email and we&apos;ll
+              save this story, and every one you make after it, to your library on any device.
+            </p>
+            <SignInForm className="sk-sheet-form" onSent={() => setSent(true)} />
+            <button type="button" className="sk-nav-btn sk-sheet-dismiss" onClick={dismiss}>
+              {sent ? "Close" : "Not now"}
+            </button>
+            <p className="sk-sheet-fine">
+              {sent
+                ? "You can tap the link in the email instead, if it opens in this browser. This story stays here until you make another one."
+                : "No password. We email you a code that signs you in."}
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

@@ -82,6 +82,21 @@ export async function sendMagicLink(email: string): Promise<MagicLinkResult> {
   return { ok: true };
 }
 
+// The other way to use that same email: typing its code where you asked for it. A link opened from a
+// mail app lands in whatever browser that app uses, and a guest's story only exists in the browser it
+// was made in - so the link alone signed people in and left the story behind.
+export async function verifyEmailCode(email: string, code: string): Promise<MagicLinkResult> {
+  const { error } = await createClient().auth.verifyOtp({ email, token: code, type: "email" });
+  if (!error) return { ok: true };
+  console.error("Sign-in code failed:", error.message);
+  if (error.status === 429) return { ok: false, message: "Too many tries. Wait a minute, then try again." };
+  if (!error.status || error.status >= 500) {
+    return { ok: false, message: "We couldn't check that code. Check your connection and try again." };
+  }
+  // One message for wrong, used and expired: Supabase doesn't tell them apart either.
+  return { ok: false, message: "That code didn't work. Check it, or send a new one." };
+}
+
 // Clearing local story state is shared-device hygiene: without it, signing out on the family iPad
 // leaves the last story sitting on Home for the next person - and leaves the sticky "has created a
 // story" flag set, which would greet them as a returning user. In `finally` so a failed network

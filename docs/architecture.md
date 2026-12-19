@@ -15,7 +15,7 @@ Technical design supporting [PRD.md](PRD.md). Stack decision itself lives in [pe
   - `characters` *(sketch, #93)* - saved characters, depends on #92 landing first.
   - `conversations` *(sketch)* - id, character_id, messages (jsonb), created_at.
   - Auth/users handled by Supabase's built-in `auth.users` - no custom users/profiles table, and none needed so far.
-- **Auth (#92, built)**: guest-first; nothing is gated behind sign-in. Email magic link only, no passwords.
+- **Auth (#92, built)**: guest-first; nothing is gated behind sign-in. One email carries a code (typed where it was asked for, `verifyEmailCode`) and a magic link (`/auth/callback`); no passwords. The code is the main path because a guest's story only exists in the browser it was made in.
   - Verification uses **`token_hash` + `verifyOtp`**, not the PKCE `code` exchange. PKCE keeps its verifier in the requesting browser, so a link opened from a mail app (which launches the system default browser) fails. `verifyOtp` reads no browser-local state, so the link survives being opened on a different device.
   - **[proxy.ts](../proxy.ts)** (Next 16.3 renamed the `middleware` convention to `proxy`) refreshes the session cookie on page navigations. It is scoped to navigations only - `api/*` and `auth/callback` are excluded, since Route Handlers build their own client and can write cookies directly.
   - **Authorization is RLS, never the client.** [lib/useSession.ts](../lib/useSession.ts) reflects the local session for UI purposes only and is not revalidated; server code that needs a trustworthy identity calls `supabase.auth.getUser()`. Only the publishable key exists in the project - the service-role key is deliberately absent so no code path can bypass RLS.

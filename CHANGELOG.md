@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-19
+
+### Added
+
+- 14:00 - **Sign in by typing a code (#92 Step 11).** The email now carries a code as well as the link, and you type it right where you asked for it ([components/SignInForm.tsx](components/SignInForm.tsx), [lib/useSession.ts](lib/useSession.ts)). Found in UAT: a link often opens in a different browser from the one the story was made in, so it signed you in and left the story behind. After the code, the sheet tells you the story was saved, or that it wasn't and will be retried. On the Library and Settings, the code takes you Home, where the save happens. **Needs the code added to both Supabase email templates**, on dev and on live.
+
+### Fixed
+
+- 14:00 - **"Make another story" no longer deletes a story you're signing in to save.** For an hour after the email is sent, the story stays on the device until another one replaces it ([lib/signInPrompt.ts](lib/signInPrompt.ts), [app/create/page.tsx](app/create/page.tsx)).
+
+### Changed
+
+- 14:00 - [scripts/verify-guest-import.mjs](scripts/verify-guest-import.mjs) now has 72 checks, still free. The email and an accepted code are faked, since a script can't read a mailbox.
+
 ## 2026-12-18
 
 ### Added

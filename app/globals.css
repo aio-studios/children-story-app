@@ -3283,6 +3283,7 @@ a,
   padding: 0.75rem 0.85rem;
 }
 .sk-signin-addr { font-weight: 800; overflow-wrap: anywhere; }
+.sk-signin-code { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.25em; text-align: center; }
 
 /* ---- End-of-story sign-in sheet (#92, Step 7 - design frame A2) ---- */
 /* A bottom sheet rather than a centred dialog on purpose: it has to read as "one more thing" after
@@ -3337,6 +3338,7 @@ a,
   color: var(--sk-ink-soft);
 }
 .sk-sheet-form { margin-top: 0.15rem; }
+.sk-sheet-done { margin-top: 0.35rem; justify-content: center; }
 .sk-sheet-dismiss {
   align-self: stretch;
   justify-content: center;

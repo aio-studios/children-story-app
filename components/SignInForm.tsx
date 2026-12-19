@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { sendMagicLink } from "@/lib/useSession";
+import { usePathname, useRouter } from "next/navigation";
+import { markSignInEmailSent } from "@/lib/signInPrompt";
+import { sendMagicLink, verifyEmailCode } from "@/lib/useSession";
 
-// The magic-link ask, as one reusable block: email field → "Send me a link" → "check your email",
-// with a resend cooldown. Lives in its own component because it is needed in two places that are
-// otherwise nothing alike - the Library's guest empty state (#92 Step 6) and the end-of-story sheet
+// The sign-in ask, as one reusable block: email field → "Send me a code" → type the code (or tap the
+// link in the same email), with a resend cooldown. Lives in its own component because it is needed in
+// places that are otherwise nothing alike - the Library's guest empty state (#92 Step 6) and the end-of-story sheet
 // (Step 7). Two copies would drift the moment one of them fixed a cooldown or a validation message.
 
 // How long before "Send again" comes back. Long enough that a double-tap can't spend two of Brevo's
@@ -20,15 +22,20 @@ function looksLikeEmail(value: string): boolean {
   return trimmed.length > 3 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
 }
 
+// Supabase's code length is a dashboard setting (6 to 10 digits), so the form takes any of them rather
+// than breaking if it changes.
+const MIN_CODE_LENGTH = 6;
+const MAX_CODE_LENGTH = 10;
+
 type Props = {
   /** Where the caller wants the copy to sit: the Library's inline block or Step 7's sheet. */
   className?: string;
   /** Autofocus the field. Off by default - correct for an inline block, wrong for a sheet that just
    *  slid up over a story a child is looking at. */
   autoFocus?: boolean;
-  /** Fired once the link is actually away. The end-of-story sheet uses it to relabel its dismiss
+  /** Fired once the email is actually away. The end-of-story sheet uses it to relabel its dismiss
    *  button from "Not now" to "Close" - and to stop treating that tap as a refusal worth snoozing,
-   *  since someone waiting on a link is mid-sign-in, not declining. */
+   *  since someone waiting on an email is mid-sign-in, not declining. */
   onSent?: () => void;
 };
 
@@ -40,6 +47,10 @@ export function SignInForm({ className, autoFocus = false, onSent }: Props) {
   // The address the link actually went to, not whatever is in the field now - the confirmation has to
   // name what we sent to, so a typo is visible before someone sits waiting for mail that can't arrive.
   const [sentTo, setSentTo] = useState("");
+  const [code, setCode] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -61,7 +72,9 @@ export function SignInForm({ className, autoFocus = false, onSent }: Props) {
     setStatus("sending");
     const result = await sendMagicLink(trimmed);
     if (result.ok) {
+      markSignInEmailSent();
       setSentTo(trimmed);
+      setCode("");
       setStatus("sent");
       setCooldown(RESEND_COOLDOWN_S);
       onSent?.();
@@ -73,13 +86,58 @@ export function SignInForm({ className, autoFocus = false, onSent }: Props) {
     setError(result.message);
   }
 
+  async function handleCodeSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (verifying) return;
+    if (code.length < MIN_CODE_LENGTH) {
+      setError("Type the whole code from the email.");
+      return;
+    }
+    setError(null);
+    setVerifying(true);
+    const result = await verifyEmailCode(sentTo, code);
+    setVerifying(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    // Same landing spot as the link, and the screen that moves a guest's story into the library. From
+    // /create itself there is nowhere to go, and pushing it again would scroll the story to the top.
+    if (pathname !== "/create") router.push("/create");
+  }
+
   if (status === "sent") {
     return (
-      <div className={`sk-signin ${className ?? ""}`}>
+      <form className={`sk-signin ${className ?? ""}`} onSubmit={handleCodeSubmit} noValidate>
         <p className="sk-signin-sent" role="status">
-          <strong>Check your email.</strong> We sent a link to <span className="sk-signin-addr">{sentTo}</span>.
-          Tap it and you&apos;re in - no password to remember.
+          <strong>Check your email.</strong> We sent a code to <span className="sk-signin-addr">{sentTo}</span>.
         </p>
+        <label className="sk-form-label" htmlFor="sk-signin-code">
+          Code from the email
+        </label>
+        <input
+          id="sk-signin-code"
+          className="sk-field sk-signin-code"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={code}
+          onChange={(event) => {
+            // Digits only, so a code pasted with spaces still works.
+            setCode(event.target.value.replace(/\D/g, "").slice(0, MAX_CODE_LENGTH));
+            if (error) setError(null);
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "sk-signin-error" : undefined}
+        />
+        {error && (
+          <p className="sk-signin-error" id="sk-signin-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="sk-nav-btn sk-nav-btn-primary sk-signin-go" disabled={verifying}>
+          {verifying ? "Signing in…" : "Sign in"}
+        </button>
         <button
           type="button"
           className="sk-nav-btn"
@@ -91,7 +149,7 @@ export function SignInForm({ className, autoFocus = false, onSent }: Props) {
         >
           {cooldown > 0 ? `Send again in ${cooldown}s` : "Send again"}
         </button>
-      </div>
+      </form>
     );
   }
 
@@ -125,7 +183,7 @@ export function SignInForm({ className, autoFocus = false, onSent }: Props) {
         </p>
       )}
       <button type="submit" className="sk-nav-btn sk-nav-btn-primary sk-signin-go" disabled={status === "sending"}>
-        {status === "sending" ? "Sending…" : "Send me a link"}
+        {status === "sending" ? "Sending…" : "Send me a code"}
       </button>
     </form>
   );

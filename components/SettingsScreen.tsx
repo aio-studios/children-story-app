@@ -128,7 +128,7 @@ export function SettingsScreen() {
             </p>
             <SignInForm className="sk-set-form" />
             <p className="sk-set-note">
-              No password, no app to install. We email you a link and that&apos;s the whole sign-in.
+              No password, no app to install. We email you a code and that&apos;s the whole sign-in.
             </p>
           </>
         )}

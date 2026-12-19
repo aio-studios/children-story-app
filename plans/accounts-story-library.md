@@ -8,10 +8,14 @@
 
 ## ▶ Resume point (2026-12-18, session 11)
 
-**▶ NEXT ACTION: Sarthak's UAT of Step 11.** Then Step 12 and the PR to `main`.
+**▶ NEXT ACTION: Sarthak adds the code to both DEV email templates, then repeats the Step 11 UAT.** Then Step 12 and the PR to `main`.
+
+- **UAT round 1 (2026-12-19) failed:** signed in, nothing saved. The session the link opened in had no story (a different browser session, or "Make another story" was tapped first; not confirmed which). Fixed both: a typed sign-in code, and the story is kept for an hour after the email is sent.
+- **⚠️ Merge blocker: the LIVE email templates need `{{ .Token }}` too** (Magic Link and Confirm signup), before this code goes live. Otherwise the app asks for a code the email doesn't contain. Also update the copies in `supabase/email-templates/` (PR #109).
+- **Not proven by script:** a real code from a real email. Only a wrong code has been tried against the real dev project.
 
 - Keep-alive shipped to `main` (PR #113) and merged into this branch. Both projects are pinged daily.
-- Step 11 built: saved automatically on sign-in (Sarthak's choice over asking first). New gate `verify-guest-import.mjs` 47/47.
+- Step 11 built: saved automatically on sign-in (Sarthak's choice over asking first). New gate `verify-guest-import.mjs` 72/72 (2026-12-19).
 - Free gates re-run green: sheet 37/37, home-recent 18/18, library-screen 42/42, settings 29/29, reader-exit 2/2, delete-account 23/23. The two paid gates (signed-in, covers) were not run.
 - **`verify-rate-limit-keys` could not run:** the Upstash host in `.env.local` no longer exists in DNS (NXDOMAIN, checked 2026-12-18). Issue #112 says production uses the same store, so the live limiter is probably down too: stories unlimited (fails open), covers refused (fails closed). Check Vercel → Storage, then re-run the gate.
 - **Lesson:** two tabs opened at the same instant don't see each other's `localStorage` writes, so it can't coordinate them. The row id is derived from account + story instead, and the database settles it.

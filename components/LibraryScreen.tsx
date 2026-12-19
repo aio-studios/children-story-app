@@ -309,7 +309,7 @@ export function LibraryScreen({ onOpenStory, onCreateStory }: LibraryScreenProps
               </p>
               <SignInForm className="sk-lib-guest-form" />
               <p className="sk-lib-guest-note">
-                No password, no app to install. We email you a link and that&apos;s the whole sign-in.
+                No password, no app to install. We email you a code and that&apos;s the whole sign-in.
               </p>
             </div>
           ) : (

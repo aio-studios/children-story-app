@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         <h2>If you sign in</h2>
         <p>We store:</p>
         <ul>
-          <li>Your email address, so we can send you sign-in links. There&apos;s no password.</li>
+          <li>Your email address, so we can send you sign-in codes and links. There&apos;s no password.</li>
           <li>
             Your last 20 stories: the choices you made (world, hero, lesson and so on, including
             anything you typed), the story itself, its cover picture, and how far you&apos;ve read.

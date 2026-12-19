@@ -360,6 +360,167 @@ for (const [name, options] of [['dark', { colorScheme: 'dark' }], ['ipad', { vie
   await ctx.close();
 }
 
+console.log('\nSIGNING IN WITH THE CODE, IN THE SHEET');
+// The email and the accepted code are answered from here: a script can't read a mailbox. The wrong code
+// goes to the real dev project. Story steps are faked too, so this is a story really made in the app.
+async function finishedStoryInTheApp(ctx) {
+  let step = 0;
+  await ctx.route('**/api/generate-story', r => r.abort());
+  await ctx.route('**/api/story-step', r => {
+    step++;
+    return r.fulfill({ json: { title: 'Six Part Story', beatText: `Part ${step} of the tale.`, choices: step < 6 ? ['Left', 'Right', 'Up'] : [], isEnding: step >= 6 } });
+  });
+  await ctx.route('**/api/generate-illustration', r => r.fulfill({ json: { imageUrl: COVER } }));
+  await ctx.route('**/api/delete-illustration', r => r.fulfill({ json: { ok: true } }));
+  await ctx.route('**/auth/v1/otp*', r => r.fulfill({ json: {} }));
+  const p = await ctx.newPage();
+  await open(p);
+  await p.getByRole('button', { name: /^create$/i }).first().click();
+  await p.waitForTimeout(700);
+  for (let i = 0; i < 3; i++) {
+    const next = p.getByRole('button', { name: /continue/i }).first();
+    if (await next.count()) { await next.click(); await p.waitForTimeout(900); }
+  }
+  await p.getByLabel('Make it interactive').click();
+  await p.getByRole('button', { name: /create story/i }).first().click();
+  for (let i = 0; i < 5; i++) { await p.locator('button.ir-continue').click(); await p.waitForTimeout(500); }
+  await p.locator('.sk-sheet').waitFor({ state: 'visible' });
+  return p;
+}
+async function askForCode(p) {
+  await p.locator('#sk-signin-email').fill('someone@example.com');
+  await p.getByRole('button', { name: 'Send me a code' }).click();
+  await p.locator('#sk-signin-code').waitFor({ state: 'visible' });
+}
+const acceptCode = async (ctx, body) => ctx.route('**/auth/v1/verify*', async r => {
+  body?.push(r.request().postDataJSON());
+  await r.fulfill({ json: await signIn() });
+});
+
+for (const [name, options] of [['iphone', {}], ['iphone-dark', { colorScheme: 'dark' }], ['ipad', { viewport: { width: 834, height: 1112 } }]]) {
+  await wipe();
+  const ctx = await context({ ...options, expectErrors: true });
+  const p = await finishedStoryInTheApp(ctx);
+  await askForCode(p);
+  await p.screenshot({ path: `${SHOTS}/code-entry-${name}.png` });
+  if (name === 'iphone') {
+    const box = await p.locator('.sk-sheet').boundingBox();
+    check('the sheet fits the screen', box.y >= 0 && box.height <= 844, JSON.stringify(box));
+    await p.locator('#sk-signin-code').fill('123');
+    await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+    check('a half-typed code is caught before it is sent', (await p.locator('.sk-signin-error').innerText()).includes('whole code'));
+    await p.locator('#sk-signin-code').fill('000 000');
+    check('spaces in a pasted code are dropped', await p.locator('#sk-signin-code').inputValue() === '000000');
+    await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await p.locator('.sk-signin-error').waitFor({ state: 'visible' });
+    check('a wrong code is refused by the real project, with a way forward', (await p.locator('.sk-signin-error').innerText()).includes("didn't work"), await p.locator('.sk-signin-error').innerText());
+    check('...and nothing is saved', (await rows()).length === 0);
+    await p.screenshot({ path: `${SHOTS}/code-wrong-${name}.png` });
+  }
+  const sent = [];
+  await acceptCode(ctx, sent);
+  await p.locator('#sk-signin-code').fill('123456');
+  await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await p.locator('.sk-sheet', { hasText: 'We saved “Six Part Story” to your library.' }).waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+  const all = await rows();
+  check(`${name}: the finished story is in the library, whole`, all.length === 1 && all[0].content.beats.length === 6 && all[0].image_url === COVER, JSON.stringify(all.map(r => [r.title, r.content.beats?.length, r.image_url])));
+  check(`${name}: the sheet says so`, (await p.locator('.sk-sheet').innerText()).includes('We saved “Six Part Story” to your library.'));
+  await p.screenshot({ path: `${SHOTS}/code-done-${name}.png` });
+  if (name === 'iphone') {
+    check('the code and address were what was sent', sent[0]?.email === 'someone@example.com' && sent[0]?.token === '123456' && sent[0]?.type === 'email');
+    check('keyboard focus stays in the sheet', await p.evaluate(() => !!document.activeElement?.closest('.sk-sheet')));
+    await p.getByRole('button', { name: 'Done' }).click();
+    check('Done returns to the story', await p.locator('.sk-sheet').count() === 0 && await p.getByText('The End').isVisible());
+    await p.getByRole('button', { name: /make another/i }).click();
+    await p.waitForTimeout(1000);
+    check('"Make another" leaves the saved copy alone', (await rows()).length === 1 && (await slotOf(p)) === null);
+    await open(p);
+    check('still signed in, and still one copy, after a reload', (await rows()).length === 1 && await p.locator('.sk-cover-card-live', { hasText: 'Six Part Story' }).count() === 1);
+  }
+  await ctx.close();
+}
+
+console.log('\n"MAKE ANOTHER STORY" AFTER ASKING FOR THE EMAIL');
+await wipe();
+{
+  const ctx = await context();
+  const p = await finishedStoryInTheApp(ctx);
+  const deletes = [];
+  p.on('request', r => { if (r.url().includes('/api/delete-illustration')) deletes.push(r.url()); });
+  await askForCode(p);
+  await p.getByRole('button', { name: 'Close' }).click();
+  await p.getByRole('button', { name: /make another/i }).click();
+  await p.waitForTimeout(500);
+  check('the story is still on the device', (await slotOf(p))?.interactive?.title === 'Six Part Story');
+  check('and so is its picture', deletes.length === 0);
+  await ctx.addCookies(cookies());
+  const link = await ctx.newPage();
+  await open(link);
+  check('the email link then saves it', (await rows()).length === 1 && (await noteText(link)).includes('Six Part Story'));
+  await ctx.close();
+}
+{
+  const ctx = await context();
+  const p = await finishedStoryInTheApp(ctx);
+  await p.getByRole('button', { name: 'Not now' }).click();
+  await p.getByRole('button', { name: /make another/i }).click();
+  await p.waitForTimeout(500);
+  check('without asking for the email, it clears as before', (await slotOf(p)) === null);
+  await ctx.close();
+}
+
+console.log('\nTHE EMAIL ASKED FOR ON ANOTHER SCREEN, THEN THE STORY FINISHED');
+await wipe();
+{
+  const ctx = await context();
+  await ctx.route('**/auth/v1/otp*', r => r.fulfill({ json: {} }));
+  const p = await guest(ctx, HALF_READ);
+  await open(p, '/library');
+  await askForCode(p);
+  await open(p);
+  await p.getByRole('button', { name: /continue/i }).first().click();
+  await p.locator('.story-reader-story').waitFor({ state: 'visible' });
+  await p.getByRole('button', { name: /back to setup/i }).first().click();
+  await p.waitForTimeout(500);
+  check('the story is still on the device', (await slotOf(p))?.title === HALF_READ.title);
+  await ctx.close();
+}
+
+console.log('\nTHE CODE WORKS BUT THE SAVE FAILS');
+await wipe();
+{
+  const ctx = await context({ expectErrors: true });
+  const p = await finishedStoryInTheApp(ctx);
+  await askForCode(p);
+  await acceptCode(ctx);
+  await ctx.route('**/rest/v1/stories*', r => r.request().method() === 'POST' ? r.abort() : r.fallback());
+  await p.locator('#sk-signin-code').fill('123456');
+  await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await p.waitForTimeout(4000);
+  check('the sheet says the story is not saved yet', (await p.locator('.sk-sheet').count()) === 1 && (await p.locator('.sk-sheet').innerText()).includes("couldn't save this story just yet"));
+  await ctx.unroute('**/rest/v1/stories*');
+  await open(p);
+  check('the next visit saves it', (await rows()).length === 1 && (await noteText(p)).includes('Six Part Story'));
+  await ctx.close();
+}
+
+console.log('\nTHE CODE, TYPED IN THE LIBRARY OR SETTINGS');
+for (const from of ['/library', '/settings']) {
+  await wipe();
+  const ctx = await context();
+  await ctx.route('**/auth/v1/otp*', r => r.fulfill({ json: {} }));
+  await acceptCode(ctx);
+  const p = await guest(ctx, HALF_READ);
+  await open(p, from);
+  await askForCode(p);
+  await p.locator('#sk-signin-code').fill('12345678');
+  await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await p.waitForURL('**/create');
+  await note(p).waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+  check(`${from}: lands on Home with the story saved`, (await rows()).length === 1 && (await noteText(p)).includes('The Half-Read Dragon'), await noteText(p));
+  await ctx.close();
+}
+
 console.log('\nSIGNING OUT');
 {
   // Its own session: signing out revokes it, and the cases above share theirs.
