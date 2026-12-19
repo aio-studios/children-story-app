@@ -1,41 +1,82 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 
-// Supabase's Free tier pauses a project after 7 days with no database activity, and an unpausing
-// project is a hard outage for the Library (#92), not a slow first request. This endpoint runs one
-// trivial query so the project never goes idle. Scheduled daily rather than weekly in vercel.json:
-// a weekly job leaves no margin at all against a 7-day timer, and the invocation cost is nil.
+// Supabase's Free tier pauses a project after about a week of low database activity, and a paused
+// project drops out of DNS entirely: an outage, not a slow first request. vercel.json runs this daily
+// against BOTH projects, because Vercel only runs crons from the production deployment, so the dev
+// project can't keep itself awake.
+//
+// Plain fetch rather than supabase-js: this has to live on `main`, which has no Supabase client yet.
 export const dynamic = "force-dynamic";
 
+// Supabase's guidance is "a few user requests to the database each day", so one query is borderline.
+const QUERIES_PER_PROJECT = 5;
+// Covers all of a project's queries together, so a slow one can't outlast the function's time limit.
+const TIMEOUT_MS = 10_000;
+
+type PingResult = { project: string; ok: boolean; error?: string };
+
+async function pingProject(
+  project: string,
+  url: string | undefined,
+  publishableKey: string | undefined,
+): Promise<PingResult> {
+  if (!url || !publishableKey) {
+    return { project, ok: false, error: "URL or key is not set" };
+  }
+
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  try {
+    for (let i = 0; i < QUERIES_PER_PROJECT; i++) {
+      // GET, not HEAD: a HEAD against a missing table has no error body. Row Level Security means
+      // this signed-out caller always gets an empty list, never anyone's story.
+      const response = await fetch(new URL("/rest/v1/stories?select=id&limit=1", url), {
+        headers: { apikey: publishableKey },
+        cache: "no-store",
+        signal,
+      });
+      const body = await response.text();
+      if (!response.ok) {
+        return { project, ok: false, error: `HTTP ${response.status}: ${body.slice(0, 200)}` };
+      }
+    }
+    return { project, ok: true };
+  } catch (error) {
+    // fetch reports every network failure as "fetch failed"; the useful part (ENOTFOUND, which is
+    // what a paused project looks like) is on `cause`.
+    const cause = error instanceof Error ? (error.cause ?? error) : error;
+    return { project, ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+  }
+}
+
 export async function GET(request: Request) {
-  // Vercel attaches `Authorization: Bearer $CRON_SECRET` to cron invocations when that env var is
-  // set. Without this check the route is a public, unauthenticated database hit.
+  // Vercel sends `Authorization: Bearer $CRON_SECRET` on cron calls when that env var is set.
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret) {
     if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
   } else if (process.env.NODE_ENV === "production") {
-    // Fail closed: a missing secret in production means the route is unprotected, which is worse
-    // than the project pausing.
+    // Fail closed: without a secret this would be a public database hit.
     console.error("CRON_SECRET is not set - refusing to run the Supabase keep-alive ping.");
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
-  const supabase = await createClient();
-  // Deliberately NOT `{ head: true }`. A HEAD request against a missing table returns a 404 with an
-  // empty body, and postgrest-js has a workaround (issues/295) that turns exactly that case into a
-  // 204 success with error === null - so a head-only probe reports ok:true even when `stories` does
-  // not exist. A real GET returns a JSON error body, which does get surfaced. `limit(0)` keeps the
-  // response empty; RLS means an anonymous caller sees no rows regardless.
-  const { error } = await supabase.from("stories").select("id").limit(0);
+  // Independent on purpose: one project being down must not stop the other from being pinged.
+  const results = await Promise.all([
+    pingProject(
+      "live",
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    ),
+    pingProject("dev", process.env.DEV_SUPABASE_URL, process.env.DEV_SUPABASE_PUBLISHABLE_KEY),
+  ]);
 
-  if (error) {
-    // Non-200 so a silently failing keep-alive shows up in Vercel's cron logs instead of letting the
-    // project drift into a pause unnoticed.
-    console.error("Supabase keep-alive ping failed:", error.message);
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  const failures = results.filter((result) => !result.ok);
+  for (const { project, error } of failures) {
+    console.error(`Supabase keep-alive ping failed (${project}): ${error}`);
   }
 
-  return NextResponse.json({ ok: true });
+  // Non-200 so a failed ping shows up as a failed run in Vercel's cron logs.
+  const ok = failures.length === 0;
+  return NextResponse.json({ ok, results }, { status: ok ? 200 : 500 });
 }

@@ -22,5 +22,5 @@ and REST returns a clean `401` for a missing key, while a table query still 404s
 ("Could not find the table in the schema cache"). That combination looks exactly like a dropped
 table. It is not. Wait and re-poll before concluding anything is gone.
 
-`app/api/cron/supabase-ping/route.ts` (daily, via `vercel.json`) prevents the pause — but only for a
-*deployed* app, so a long-lived local-only branch can still let the project pause.
+`app/api/cron/supabase-ping/route.ts` (daily, via `vercel.json`) pings BOTH projects, live and dev, from the
+production deployment (live since 2026-12-18). It cannot resume a project that is already paused.
