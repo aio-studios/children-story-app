@@ -3431,6 +3431,20 @@ a,
   padding: 0.6rem 0.75rem;
 }
 
+/* Same shape as the error above, for good news and plain information (#92 Step 11). */
+.sk-import-note {
+  margin: 0.6rem 1.1rem 0.9rem;
+  font-family: var(--font-nunito), var(--font-sans);
+  font-size: var(--text-note);
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--sk-ink);
+  background: color-mix(in srgb, var(--sk-ink) 8%, transparent);
+  border-radius: 12px;
+  padding: 0.6rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 /* ===== Settings (#92) =====
    One card, one concern: the account. Reuses the Library's spacing and type scale rather than
    introducing a second vocabulary for what is basically the same kind of screen. */

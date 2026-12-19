@@ -1,6 +1,6 @@
 import { createClient } from "./supabase/client";
 import { deleteCoverBlob } from "./coverBlob";
-import { ContinueStory } from "./storyHistory";
+import { ContinueStory, storyIdentity } from "./storyHistory";
 import { fromRow, toContentColumns, toRow, SavedStory, StoryRow } from "./stories";
 
 // Data access for `public.stories`. Every Supabase call for stories lives here, so the hooks stay
@@ -96,6 +96,52 @@ export async function insertStory(
   // bug on our side, not a bad row, and it should be loud.
   if (!saved) fail("insert", "the saved story could not be read back");
   return saved;
+}
+
+// Saves a story that has no library row yet (#92 Step 11) and returns the id of the row holding it, or
+// null if the library is full. `id` is derived from the story by the caller, so saving it again from
+// another tab finds the first row.
+//
+// Full rather than evicting: nobody asked for this save, so it must not cost someone a story they
+// already have. `opened` is true because the story has been on their screen - a regenerate must land
+// beside it, never on top of it.
+export async function importStory(
+  id: string,
+  story: WithoutSavedAt<ContinueStory>,
+  userId: string,
+): Promise<string | null> {
+  const client = createClient();
+  const { data, error } = await client
+    .from("stories")
+    .select(COLUMNS)
+    .order("updated_at", { ascending: false })
+    .limit(LIBRARY_LIMIT)
+    .returns<StoryRow[]>();
+  if (error) fail("import check", error.message);
+
+  // Matched on the story as well as the id: a normal save uses a random id, and a reload before its
+  // reply arrives leaves the row in place with nothing on the device pointing at it. Before the cap
+  // check, because that same save may be what filled the library.
+  const identity = storyIdentity(story);
+  const existing = data?.find((row) => {
+    const saved = fromRow(row);
+    return row.id === id || (saved && storyIdentity(saved) === identity);
+  });
+  if (existing) {
+    // The device may be ahead of that row: a cover or another page that landed after the save went out
+    // had no row to go to. Its cover is kept if the device has none.
+    await updateStory(existing.id, { ...story, imageUrl: story.imageUrl ?? existing.image_url ?? undefined });
+    await saveStoryProgress(existing.id, story.progress ?? 0, story.timeSpent ?? 0);
+    return existing.id;
+  }
+  if ((data?.length ?? 0) >= LIBRARY_LIMIT) return null;
+
+  // "Ignore duplicates" because another tab may be inserting this same story right now.
+  const { error: insertError } = await client
+    .from("stories")
+    .upsert({ ...toRow(story, userId, true), id }, { onConflict: "id", ignoreDuplicates: true });
+  if (insertError) fail("import", insertError.message);
+  return id;
 }
 
 // Overwrites the CONTENT of the row backing the story on screen: a cover finishing after the story

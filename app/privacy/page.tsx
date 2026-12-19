@@ -61,6 +61,10 @@ export default function PrivacyPage() {
             anything you typed), the story itself, its cover picture, and how far you&apos;ve read.
             When you make a 21st, the oldest one is deleted.
           </li>
+          <li>
+            The story already saved on your device when you sign in. We add it to your library for you,
+            and you can delete it there.
+          </li>
         </ul>
         <p>
           Cover pictures are stored at a long, random web address that only your library knows about.

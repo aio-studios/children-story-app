@@ -71,14 +71,18 @@ export function SaveStorySheet({ onDismiss, onClose }: SaveStorySheetProps) {
           Start your story library?
         </h2>
         <p className="sk-sheet-body">
-          Right now it only lives on this phone, until you make the next one. Add your email and every
-          story you make after this one is saved to your library, on any device.
+          Right now it only lives on this device, until you make the next one. Add your email and we&apos;ll
+          save this story, and every one you make after it, to your library on any device.
         </p>
         <SignInForm className="sk-sheet-form" onSent={() => setSent(true)} />
         <button type="button" className="sk-nav-btn sk-sheet-dismiss" onClick={dismiss}>
           {sent ? "Close" : "Not now"}
         </button>
-        {!sent && <p className="sk-sheet-fine">No password. We email a link that signs you in.</p>}
+        <p className="sk-sheet-fine">
+          {sent
+            ? "Open the link on this device, in this browser, so this story comes with you."
+            : "No password. We email a link that signs you in."}
+        </p>
       </div>
     </div>
   );

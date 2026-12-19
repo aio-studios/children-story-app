@@ -12,7 +12,7 @@ import {
   STORY_LENGTHS,
   TONES,
 } from "@/lib/storyOptions";
-import { ContinueStory, attachRowId, clearContinueStory, getContinueProgress, getContinueTimeSpent, saveContinueStory, updateContinueStory, useContinueStory } from "@/lib/storyHistory";
+import { ContinueStory, attachRowId, clearContinueStory, getContinueProgress, getContinueTimeSpent, saveContinueStory, savedSlotFor, updateContinueStory, useContinueStory } from "@/lib/storyHistory";
 import { InteractiveStory, LENGTH_BEAT_RANGE, StepAction, StepResult } from "@/lib/interactive";
 import { CustomCharacter, GenreSelection, Lesson, LessonSelection, ReadingLevel, SelectedCharacter, StoryLength, StoryMode, Tone } from "@/lib/types";
 import { PillSelector } from "@/components/PillSelector";
@@ -30,6 +30,7 @@ import { useSession } from "@/lib/useSession";
 import { evictBeyondLimit, markOpened, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
 import { deleteCoverBlob } from "@/lib/coverBlob";
 import { refreshLibrary } from "@/lib/useLibrary";
+import { ImportNotice, importGuestStory, trackSave } from "@/lib/importGuestStory";
 import { useStory } from "@/lib/useStory";
 import { SavedStory } from "@/lib/stories";
 
@@ -183,6 +184,41 @@ function CreateApp() {
   useEffect(() => {
     leavingRowRef.current = null;
   });
+
+  // ---- The story made before signing in (#92, Step 11) ----
+  const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
+
+  const [importsSettled, setImportsSettled] = useState(0);
+
+  // Runs when a session is first seen: on landing here from the email link, and in a tab that was left
+  // open as a guest when the link was opened in another one.
+  useEffect(() => {
+    if (!user) return;
+    void importGuestStory(user.id).then((notice) => {
+      if (notice) setImportNotice(notice);
+      if (notice?.status === "saved") refreshLibrary();
+      setImportsSettled((n) => n + 1);
+    });
+  }, [user]);
+
+  // The story may already be on screen by then: in that left-open tab, or because Resume was tapped
+  // before the save came back. Start syncing it to its new row, or everything read from here on would
+  // stay on this device while the library copy stood still. Its own effect so that it sees the screen
+  // as it is when the save settles, not as it was when the save started.
+  useEffect(() => {
+    if (importsSettled === 0 || view !== "success" || savedRowRef.current) return;
+    const onScreen: PersistableStory | null =
+      mode === "interactive"
+        ? interactiveStoryRef.current && { mode, interactive: interactiveStoryRef.current }
+        : generatedStory && { ...generatedStory, ...currentSelections() };
+    const slot = onScreen && savedSlotFor(onScreen);
+    if (!slot) return;
+    setSaved({ id: slot.id, opened: true });
+    void persistStoryUpdate(slot);
+    persistProgress(getContinueProgress(slot), getContinueTimeSpent(slot));
+    // Once per settled import.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [importsSettled]);
 
   // ---- The end-of-story ask (#92, Step 7) ----
   // Offered to a guest who has just *finished* a story - the one moment they have both seen what the
@@ -447,7 +483,7 @@ function CreateApp() {
       setGeneratedStory({ title: data.title, story: data.story });
       resetSaveAsk();
       saveContinueStory({ title: data.title, story: data.story, ...selections });
-      void persistNewStory({ title: data.title, story: data.story, ...selections });
+      trackSave(persistNewStory({ title: data.title, story: data.story, ...selections }));
       // The new story now owns the continue slot (with no image yet), so the old cover is orphaned.
       discardCover(previousImageUrl);
       setView("success");
@@ -477,7 +513,7 @@ function CreateApp() {
     if (isNew) saveContinueStory(slot);
     else updateContinueStory(slot);
     if (isNew) {
-      void persistNewStory(slot);
+      trackSave(persistNewStory(slot));
     } else {
       void persistStoryUpdate(slot);
       // Progress travels on its own path (see persistProgress) - updateStory writes content columns
@@ -847,6 +883,8 @@ function CreateApp() {
 
   function handleNavigateHome() {
     abandonInFlightGeneration();
+    // Seen once is enough; coming back Home later shouldn't announce it again.
+    setImportNotice(null);
     // Stop tracking this library row. Without this, the next story generated would be treated as a
     // regenerate of this one and overwrite it in place - losing a story the user had already read.
     releaseSavedRow();
@@ -926,6 +964,14 @@ function CreateApp() {
         <p className="sk-deeplink-error" role="alert">
           That sign-in link didn&apos;t work. It may have expired or already been used. Ask for a new one
           from Settings.
+        </p>
+      )}
+
+      {view === "home" && user && importNotice && (
+        <p className="sk-import-note" role="status">
+          {importNotice.status === "saved"
+            ? `We saved “${importNotice.title}” to your library.`
+            : `Your library is full, so “${importNotice.title}” is only on this device, until you open or make another one. Delete a story from your library to make room for it.`}
         </p>
       )}
 

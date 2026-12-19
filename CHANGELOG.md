@@ -6,7 +6,17 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Added
 
+- 22:39 - **Signing in now keeps the story you just read (#92 Step 11).** Before, the sheet asked you to sign in to save your story, but only the *next* story was saved. Now, when you sign in, the story on your device goes into your library by itself, with its cover and your place in it, and Home says "We saved [title] to your library" ([lib/importGuestStory.ts](lib/importGuestStory.ts), [app/create/page.tsx](app/create/page.tsx)).
+  - **Never twice.** Two open tabs, a reload halfway through a save, or a lost connection all end with one copy. The story's row id is worked out from the account and the story text, so a second attempt lands on the first copy ([lib/storyRepo.ts](lib/storyRepo.ts)).
+  - **Never at another story's expense.** With 20 stories saved, nothing is pushed out. Home says the library is full, and the story is saved on a later visit once there's room.
+  - **A failed save retries** the next time you open the app.
+  - **Limit:** the email link has to be opened in the same browser, because that's where the story lives. The sign-in sheet now says so.
+- 22:39 - **[scripts/verify-guest-import.mjs](scripts/verify-guest-import.mjs)**: 47 free checks on the dev database, with no AI calls.
 - 21:43 - **Daily keep-alive for both Supabase projects.** Supabase pauses a free project after about a week of low activity, and a paused project is fully offline. Once a day, the site now sends 5 tiny read requests to the live and dev databases ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts), [vercel.json](vercel.json)). Each is pinged separately, so one being down doesn't stop the other, and a failed ping shows as a failed run in Vercel. Only Vercel can trigger it, via `CRON_SECRET`. Needs `DEV_SUPABASE_URL` and `DEV_SUPABASE_PUBLISHABLE_KEY` in Vercel (Production). It can't wake a project that is already paused: resume that from the Supabase dashboard.
+
+### Changed
+
+- 22:39 - The sign-in sheet and the privacy page now describe the automatic save ([components/SaveStorySheet.tsx](components/SaveStorySheet.tsx), [app/privacy/page.tsx](app/privacy/page.tsx)).
 
 ## 2026-10-12
 

@@ -253,16 +253,28 @@ export function attachRowId(rowId: string, expected?: Saveable<ContinueStory>) {
   writeSlot({ ...slot, id: rowId });
 }
 
+// The slot's story, if no library row backs it yet (#92 Step 11).
+export function getUnsavedStory(): ContinueStory | null {
+  const slot = readSlot();
+  return slot && !slot.id ? slot : null;
+}
+
+// The slot, if it holds `story` and a library row backs it.
+export function savedSlotFor(story: Saveable<ContinueStory>): (ContinueStory & { id: string }) | null {
+  const slot = readSlot();
+  return slot?.id && isSameStory(slot, story) ? { ...slot, id: slot.id } : null;
+}
+
 function isSameStory(a: Saveable<ContinueStory>, b: Saveable<ContinueStory>): boolean {
-  if (a.mode === "interactive" || b.mode === "interactive") {
-    return (
-      a.mode === "interactive" &&
-      b.mode === "interactive" &&
-      a.interactive.title === b.interactive.title &&
-      a.interactive.beats[0] === b.interactive.beats[0]
-    );
-  }
-  return a.story === b.story;
+  return storyIdentity(a) === storyIdentity(b);
+}
+
+// The part of a story that never changes while it is being read: an interactive one grows beats, and
+// either kind can gain a cover.
+export function storyIdentity(story: Saveable<ContinueStory>): string {
+  return story.mode === "interactive"
+    ? JSON.stringify(["interactive", story.interactive.title, story.interactive.beats[0]])
+    : JSON.stringify(["classic", story.story]);
 }
 
 // Clears the slot only if it is mirroring the row that was just deleted. Deleting a story from the

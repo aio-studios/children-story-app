@@ -1,10 +1,20 @@
 # Accounts + Story Library — Implementation Plan
 
-**Overall Progress:** `97%` — Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
+**Overall Progress:** `98%` — Steps 1–11 built; Step 11 awaiting UAT, Step 12 left. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
 
 **Issue:** [#92](https://github.com/aio-studios/children-story-app/issues/92) (sub-issue A of epic [#23](https://github.com/aio-studios/children-story-app/issues/23))
 **Design:** [docs/designs/library-accounts-directions.html](../docs/designs/library-accounts-directions.html) — Direction A, frames A1–A3
-**Last updated:** 2026-09-26 (session 9)
+**Last updated:** 2026-12-18 (session 11)
+
+## ▶ Resume point (2026-12-18, session 11)
+
+**▶ NEXT ACTION: Sarthak's UAT of Step 11.** Then Step 12 and the PR to `main`.
+
+- Keep-alive shipped to `main` (PR #113) and merged into this branch. Both projects are pinged daily.
+- Step 11 built: saved automatically on sign-in (Sarthak's choice over asking first). New gate `verify-guest-import.mjs` 47/47.
+- Free gates re-run green: sheet 37/37, home-recent 18/18, library-screen 42/42, settings 29/29, reader-exit 2/2, delete-account 23/23. The two paid gates (signed-in, covers) were not run.
+- **`verify-rate-limit-keys` could not run:** the Upstash host in `.env.local` no longer exists in DNS (NXDOMAIN, checked 2026-12-18). Issue #112 says production uses the same store, so the live limiter is probably down too: stories unlimited (fails open), covers refused (fails closed). Check Vercel → Storage, then re-run the gate.
+- **Lesson:** two tabs opened at the same instant don't see each other's `localStorage` writes, so it can't coordinate them. The row id is derived from account + story instead, and the database settles it.
 
 ## ▶ Resume point (2026-09-28, session 10)
 
@@ -427,10 +437,11 @@ drop function if exists public.set_updated_at();
   - Gotchas: @upstash/ratelimit keeps an in-memory "blocked" cache in the app, so a Redis reset can't unblock a user (the test waits instead); and the sliding window discounts the previous minute, so pre-fills must happen right before the check
   - Reviews: Codex caught two same-IP test checks that couldn't fail (fixed); `/code-review` caught the ceiling order and a test that could pass for the wrong reason (both fixed); `/security-review` found nothing ≥ 8
 
-- [ ] 🟥 **Step 11: Guest → sign-in migration**
+- [x] 🟩 **Step 11: Guest → sign-in migration** (awaiting UAT)
 
-  - [ ] 🟥 On first sign-in, offer to import the single local continue slot
-  - [ ] 🟥 DB becomes truth afterward; local slot keeps holding only the active story
+  - [x] 🟩 On sign-in, save the single local continue slot automatically (changed from "offer to import", 2026-12-18)
+  - [x] 🟩 DB becomes truth afterward; local slot keeps holding only the active story
+  - [x] 🟩 Never twice, never evicts, retries after a failure; Home note; sheet + privacy wording
 
 - [ ] 🟥 **Step 12: Verify, review, document**
   - [ ] 🟥 `/verify` — guest path, sign-in, save, resume, delete, evict at 20, sign-out, account delete

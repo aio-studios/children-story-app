@@ -448,6 +448,7 @@ graph TD
     Repo -->|"toRow / toContentColumns / fromRow"| Map
   end
 
+  Page -->|"importGuestStory (on sign-in)"| Repo
   Repo -->|"insert / update / delete<br/>anon key + RLS"| DB[("public.stories")]
   Repo -->|"refreshLibrary&#40;&#41;"| Lib["lib/useLibrary.ts<br/>shared module store"]
   DB --> Lib
@@ -472,6 +473,8 @@ graph TD
 **Dating a card (Step 6).** `SavedStory` carries **both** `savedAt` (mapped from `updated_at`) and `createdAt`. They are not interchangeable: migration 002's trigger bumps `updated_at` on every touch — a progress tick, `markOpened` — which is exactly what the Library's sort and the eviction order need, and exactly wrong for a caption. A card dated from `updated_at` relabels a two-month-old story "Today" the moment you open it. Cards read `createdAt`; ordering and eviction read `updated_at`.
 
 **The continue slot knows its row (Step 6).** `ClassicContinueStory`/`InteractiveContinueStory` carry an optional `id` — the `stories` row the slot mirrors — stamped by `attachRowId()` once an insert returns, and present from the start when the Library opens a story. Its only job is `clearContinueStoryForRow()`: deleting a story from the Library must take its Home Continue card with it, and must not take a *different* story's card. Absent for guests, and absent for the round trip between a story appearing on screen and its insert coming back.
+
+**Guest story → library on sign-in (Step 11).** A slot with no `id` is a story with no row, so whenever `/create` sees a signed-in user, `lib/importGuestStory.ts` saves it through `importStory()`. The row id is **derived** from user id + story text rather than random, because the email link opens a second tab and `localStorage` writes aren't visible across tabs soon enough to coordinate; the second insert hits the same primary key and is ignored. It also matches on the story itself, which catches a normal save whose reply was lost, and then brings that row up to date from the slot. It never evicts (a full library returns "full"), and any failure leaves the slot alone for the next visit. A story already on screen adopts its new row once the import settles.
 
 ##### Library screen (`app/library/page.tsx` / `components/LibraryScreen.tsx`) — #92 Step 6, 2026-09-06
 
