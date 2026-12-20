@@ -12,6 +12,7 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Fixed
 
+- 22:17 - **Cover pictures work again on a laptop (#112).** `npm run dev` now counts requests in memory, with the same limits, because the old Upstash database in `.env.local` no longer exists and every cover was refused. The deployed app still uses Upstash and still refuses covers if it can't reach it ([lib/rateLimit.ts](lib/rateLimit.ts)).
 - 21:20 - **Found in the final code review of the accounts work (#92 Step 12):**
   - **A saved story could be overwritten by a different one.** This happened if a regenerate failed and you went "Back to setup" to make something else, or if two stories were open in two tabs ([app/create/page.tsx](app/create/page.tsx), [lib/storyHistory.ts](lib/storyHistory.ts)).
   - **One failed save no longer stops a story saving.** It's retried, and the next page catches the library up.

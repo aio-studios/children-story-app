@@ -4,13 +4,14 @@
 // body, so an invalid request still spends one unit of budget and then gets a 400 - no AI is called.
 // A 429 means "budget used up"; a 400 means "allowed through, then refused as invalid".
 //
-// Each run uses made-up IPs (x-forwarded-for, honoured by the local dev server) and resets the test
+// Each run uses made-up IPs (x-forwarded-for, honoured by a local server) and resets the test
 // user's own budgets first, so runs can go back to back.
 //
-//   npm run dev  &&  node scripts/verify-rate-limit-keys.mjs
+// Run it against `next build && next start`, NOT `npm run dev`: dev counts in memory and never asks
+// Upstash. KV_REST_API_URL must be set for both the server and this script, because the one in
+// .env.local is dead (#112); a local stand-in is fine.
 //
-// Needs a working Upstash, and .env.local points at a dead one (#112). APP_URL and KV_REST_API_URL in
-// the environment override it, for running against a copy of the app with a stand-in.
+//   APP_URL=http://localhost:3100 KV_REST_API_URL=... node scripts/verify-rate-limit-keys.mjs
 
 import fs from 'node:fs';
 import path from 'node:path';
