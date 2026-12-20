@@ -1,6 +1,6 @@
 # Accounts + Story Library — Implementation Plan
 
-**Overall Progress:** `98%` — Steps 1–11 built; Step 11 awaiting UAT, Step 12 left. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
+**Overall Progress:** `98%` — Steps 1–11 built; Step 11 UAT passed 2026-12-19, Step 12 left. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
 
 **Issue:** [#92](https://github.com/aio-studios/children-story-app/issues/92) (sub-issue A of epic [#23](https://github.com/aio-studios/children-story-app/issues/23))
 **Design:** [docs/designs/library-accounts-directions.html](../docs/designs/library-accounts-directions.html) — Direction A, frames A1–A3
@@ -8,7 +8,7 @@
 
 ## ▶ Resume point (2026-12-18, session 11)
 
-**▶ NEXT ACTION: Sarthak repeats the Step 11 UAT (round 3).** The DEV email templates have the code since 2026-12-19. Then Step 12 and the PR to `main`.
+**✅ Step 11 UAT PASSED 2026-12-19 (round 3: real emailed code, story saved).** **▶ NEXT ACTION: Step 12**, then the PR to `main`.
 
 - **UAT round 1 (2026-12-19) failed:** signed in, nothing saved. The session the link opened in had no story (a different browser session, or "Make another story" was tapped first; not confirmed which). Fixed with a typed sign-in code.
 - **UAT round 2 (2026-12-19): the code worked, but nothing was saved.** By the logs and the dev database, the guest story was gone before the email was asked for: leaving the reader cleared it. Reproduced in the gate, then fixed: a story with no library row is never cleared on leaving, only replaced by the next one.
