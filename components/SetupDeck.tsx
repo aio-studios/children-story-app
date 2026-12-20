@@ -97,7 +97,7 @@ function heroCards(genreId: string): DeckCard[] {
   }));
   cards.push({
     name: "Create your own",
-    blurb: "Invent a hero — give them a name, a few traits, and a look all their own.",
+    blurb: "Invent a hero: give them a name, a few traits, and a look all their own.",
     art: "/create-hero.jpg", // distinct from the world card's /your-own.jpg (UAT: they read too alike)
     accent: genre.accent,
     custom: true,

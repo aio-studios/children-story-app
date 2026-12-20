@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { anthropicClient, extractJsonBlock, HAIKU_MODEL } from "@/lib/anthropicClient";
 import { classifySafety, containsBlockedContent } from "@/lib/contentSafety";
 import { InteractiveStory, LENGTH_BEAT_RANGE, StepAction } from "@/lib/interactive";
-import { checkStepRateLimit } from "@/lib/rateLimit";
+import { checkStepConnectionCeiling, checkStepRateLimit } from "@/lib/rateLimit";
+import { clientIp, rateLimitKey } from "@/lib/rateLimitKey";
 import { MAX_CUSTOM_TEXT_LENGTH } from "@/lib/storyOptions";
 import { buildStepPrompt } from "@/lib/stepPrompt";
 import { validateSelections } from "@/lib/validateSelections";
@@ -69,8 +70,12 @@ function validateStory(value: unknown): InteractiveStory | null {
 }
 
 export async function POST(request: Request) {
-  const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
-  const allowed = await checkStepRateLimit(clientIp);
+  // Per account when signed in, per IP for guests (lib/rateLimitKey.ts). Signed-in requests also count
+  // against a per-connection ceiling, checked second for the same reason as in generate-story.
+  const key = await rateLimitKey(request);
+  const allowed =
+    (await checkStepRateLimit(key)) &&
+    (!key.startsWith("user:") || (await checkStepConnectionCeiling(clientIp(request))));
   if (!allowed) {
     return NextResponse.json({ error: RATE_LIMIT_ERROR_MESSAGE }, { status: 429 });
   }

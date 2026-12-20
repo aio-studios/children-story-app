@@ -6,13 +6,127 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Added
 
+- 21:20 - **[scripts/verify-library-saves.mjs](scripts/verify-library-saves.mjs)**: 17 free checks for the fixes below. The old code fails 13 of them. [scripts/verify-rate-limit-keys.mjs](scripts/verify-rate-limit-keys.mjs) now has 13 checks and can run against a stand-in for Upstash.
 - 19:55 - **The daily keep-alive now covers Upstash too.** Upstash deletes a free database after about 30 days with no requests. That had already happened: the live site ran with no story limit and refused every new cover, with nothing to warn us. The daily run now also writes one small timestamp to Upstash ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts)). If that fails, the run shows as failed in Vercel and the log names Upstash; the Supabase pings still go out. No new settings needed.
+- 14:00 - **Sign in by typing a code (#92 Step 11).** The email now carries a code as well as the link, and you type it right where you asked for it ([components/SignInForm.tsx](components/SignInForm.tsx), [lib/useSession.ts](lib/useSession.ts)). Found in UAT: a link often opens in a different browser from the one the story was made in, so it signed you in and left the story behind. After the code, the sheet tells you the story was saved, or that it wasn't and will be retried. On the Library and Settings, the code takes you Home, where the save happens. **Needs the code added to both Supabase email templates**, on dev and on live.
+
+### Fixed
+
+- 22:17 - **Cover pictures work again on a laptop (#112).** `npm run dev` now counts requests in memory, with the same limits, because the old Upstash database in `.env.local` no longer exists and every cover was refused. The deployed app still uses Upstash and still refuses covers if it can't reach it ([lib/rateLimit.ts](lib/rateLimit.ts)).
+- 21:20 - **Found in the final code review of the accounts work (#92 Step 12):**
+  - **A saved story could be overwritten by a different one.** This happened if a regenerate failed and you went "Back to setup" to make something else, or if two stories were open in two tabs ([app/create/page.tsx](app/create/page.tsx), [lib/storyHistory.ts](lib/storyHistory.ts)).
+  - **One failed save no longer stops a story saving.** It's retried, and the next page catches the library up.
+  - **Regenerating a half-read story** no longer moves your place in the old one.
+  - **Signing out:** Settings warns you if a story is only on this device, since signing out deletes it. If sign-out fails because you're offline, it says so instead of getting stuck ([components/SettingsScreen.tsx](components/SettingsScreen.tsx), [lib/useSession.ts](lib/useSession.ts)).
+  - **IP addresses were being kept for good.** A setting in the rate limiter stored them with no end date, while the privacy page said they're forgotten. It's off now ([lib/rateLimit.ts](lib/rateLimit.ts)).
+  - **If Supabase is down, pages load in about 3 seconds** for signed-in parents, not 25 ([proxy.ts](proxy.ts)).
+  - **"Send again" waits 60 seconds**, as Supabase does, and asking too soon is no longer blamed on the email address.
+- 20:43 - **Leaving a story no longer deletes the only copy.** Found in UAT: "Back to setup" and "Make another story" deleted a guest's story, so signing in afterwards had nothing to save. Now a story that isn't in a library stays on the device, with its picture, until the next story replaces it ([app/create/page.tsx](app/create/page.tsx)). If it wasn't finished, Home offers to continue it.
+- 19:51 - **The live site's rate limit works again.** Upstash had archived the free database for inactivity, so live had no limit on stories and refused every new cover. Replaced it with a new free database and redeployed the same code. Checked on live with empty requests (no AI cost): the 4th story request within a minute is now refused, and cover requests get past the limiter. No code change. Details in [docs/external-services.md](docs/external-services.md).
+
+### Changed
+
+- 22:25 - **Live Supabase is set up for accounts (#92).** The live address is now the site address and an allowed place for sign-in links, both sign-in emails carry the code, and `delete_my_account` (migration 004) is in the database.
+- 21:20 - **Interactive stories have a per-connection limit for signed-in users** (50 pages a minute), like stories and covers already did ([app/api/story-step/route.ts](app/api/story-step/route.ts)).
+- 21:20 - **The privacy page** now says that a guest's cover picture is stored by us until their next story replaces it, and that the rate limiter also sees a signed-in account's ID ([app/privacy/page.tsx](app/privacy/page.tsx)).
+- 14:00 - [scripts/verify-guest-import.mjs](scripts/verify-guest-import.mjs) now has 76 checks, still free. The email and an accepted code are faked, since a script can't read a mailbox.
 
 ## 2026-12-18
 
 ### Added
 
+- 22:39 - **Signing in now keeps the story you just read (#92 Step 11).** Before, the sheet asked you to sign in to save your story, but only the *next* story was saved. Now, when you sign in, the story on your device goes into your library by itself, with its cover and your place in it, and Home says "We saved [title] to your library" ([lib/importGuestStory.ts](lib/importGuestStory.ts), [app/create/page.tsx](app/create/page.tsx)).
+  - **Never twice.** Two open tabs, a reload halfway through a save, or a lost connection all end with one copy. The story's row id is worked out from the account and the story text, so a second attempt lands on the first copy ([lib/storyRepo.ts](lib/storyRepo.ts)).
+  - **Never at another story's expense.** With 20 stories saved, nothing is pushed out. Home says the library is full, and the story is saved on a later visit once there's room.
+  - **A failed save retries** the next time you open the app.
+  - **Limit:** the email link has to be opened in the same browser, because that's where the story lives. The sign-in sheet now says so.
+- 22:39 - **[scripts/verify-guest-import.mjs](scripts/verify-guest-import.mjs)**: 47 free checks on the dev database, with no AI calls.
 - 21:43 - **Daily keep-alive for both Supabase projects.** Supabase pauses a free project after about a week of low activity, and a paused project is fully offline. Once a day, the site now sends 5 tiny read requests to the live and dev databases ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts), [vercel.json](vercel.json)). Each is pinged separately, so one being down doesn't stop the other, and a failed ping shows as a failed run in Vercel. Only Vercel can trigger it, via `CRON_SECRET`. Needs `DEV_SUPABASE_URL` and `DEV_SUPABASE_PUBLISHABLE_KEY` in Vercel (Production). It can't wake a project that is already paused: resume that from the Supabase dashboard.
+
+### Changed
+
+- 22:39 - The sign-in sheet and the privacy page now describe the automatic save ([components/SaveStorySheet.tsx](components/SaveStorySheet.tsx), [app/privacy/page.tsx](app/privacy/page.tsx)).
+
+## 2026-10-12
+
+### Changed
+
+- 00:39 - **Each signed-in parent gets their own rate limit (#92 Step 10).** "3 stories a minute" used to count per internet connection, so a household on one Wi-Fi shared a single budget and the 4th story in a minute failed, even for three different people. Signed-in users now count per account. Guests still count per connection, since nothing else tells two guests apart ([lib/rateLimitKey.ts](lib/rateLimitKey.ts)). Accounts are identified from the login token locally, with no extra network call per story.
+- 00:39 - **A per-connection ceiling for signed-in users:** 10 stories and 10 cover pictures a minute per connection. That's above a whole family (3 × 3 = 9) and stops one person cycling through throwaway accounts on the two routes that cost money. A person's own limit is checked first, so someone tapping Generate repeatedly only spends their own budget and can't lock out the household ([lib/rateLimit.ts](lib/rateLimit.ts)).
+- 00:06 - **Your laptop no longer touches the live picture storage (#111).** Pictures made on a laptop and every test picture now go to a separate dev store. Before this, the "is this picture still in use?" safety check asked the dev database, which has never seen a real user's story, so from a laptop every real user's picture looked unused and could be deleted. It only worked from your own machine and nothing went wrong, but it broke the "never touch live" rule. Verified: a test upload lands in the dev store, and the delete-account test passes against it (23/23).
+
+### Added
+
+- 00:39 - **[scripts/verify-rate-limit-keys.mjs](scripts/verify-rate-limit-keys.mjs)**: 11 free checks (every request is deliberately invalid, so no AI is called). Run against the old code as a control, the checks that depend on this change fail there. Follow-up filed: the rate-limit store is still shared with live (#112).
+
+## 2026-10-11
+
+### Added
+
+- 23:49 - **Delete your account (#92 Step 9).** Settings has a new "Delete account" card. You have to type DELETE to confirm, because a toddler can tap a button twice but can't spell. It deletes every story, then their cover pictures, then the account itself, in that order, so a failure partway never leaves a story with a missing picture. If a picture can't be removed even after 3 tries, the app says so instead of claiming success ([app/api/delete-account/route.ts](app/api/delete-account/route.ts), [components/SettingsScreen.tsx](components/SettingsScreen.tsx)). It's backed by a new database function that only ever deletes the signed-in user's own account, so the app still holds no master key ([supabase/migrations/004_delete_my_account.sql](supabase/migrations/004_delete_my_account.sql)).
+- 23:49 - **A privacy page** ([app/privacy/page.tsx](app/privacy/page.tsx)) in plain language: accounts are for grown-ups, what we store with and without signing in, which companies process what, cookies and browser storage, and how to delete one story or everything. Every claim was checked against the code. Linked from Settings and the landing page footer. Not legal advice: a lawyer should read it before Storykins charges money.
+- 23:49 - **Nickname tip** under the hero's name field: "a nickname works just as well as your child's real name" ([components/CustomCharacterForm.tsx](components/CustomCharacterForm.tsx)).
+- 23:49 - **[scripts/verify-delete-account.mjs](scripts/verify-delete-account.mjs)**: 23 free checks. It creates a throwaway anonymous account with real cover pictures, deletes it through the real Settings screen, and proves the stories, the pictures and the account are all gone. It also checks the privacy page and links. Needs "Allow anonymous sign-ins" on the **dev** project only.
+
+### Changed
+
+- 23:49 - `deleteIllustration()` now reports whether the delete worked; existing callers ignore it ([lib/imageClient.ts](lib/imageClient.ts)). The settings test now expects two cards for a signed-in user.
+
+## 2026-10-05
+
+### Added
+
+- 22:05 - **A separate dev database (#105).** Local development and every automated test now run against their own Supabase project (`storykins-dev`) instead of the live one, so working on the app can't touch real users' accounts or stories. Same tables, access rules, and sign-in emails as live, with its own Brevo email key. Email sign-in tested end to end on it. Live keys now live only in Vercel.
+- 22:05 - **The sign-in email templates are in the repo** ([supabase/email-templates/](supabase/email-templates/)). They used to exist only inside the Supabase dashboard, so losing the project meant losing them. The README explains why they're custom and to update both projects together.
+
+## 2026-09-28
+
+### Fixed
+
+- 19:24 - **Leaving a story partway through no longer marks it "Finished".** When you left the reader through the menu, it saved your place by measuring the page after Home had already replaced the story, so it always recorded 100%. Continue cards showed "Finished" for stories you'd left halfway. It now remembers the last position it actually saw ([components/StoryReader.tsx](components/StoryReader.tsx)). This bug was older than today's work and slipped past all six test suites.
+- 19:24 - **Your library now gets your final reading position.** Leaving the reader stopped tracking the story *before* the reader's last save ran, so the library kept an older position, off by up to 15 seconds of reading. The row stays reachable for that one last save ([app/create/page.tsx](app/create/page.tsx)).
+- 19:24 - **Signing in lands you in the app, not on the marketing page.** Every magic link went to `/`, which has been the landing page since #97. It now goes to `/create`. A link that fails (expired or already used) says so on Home instead of failing silently ([app/auth/callback/route.ts](app/auth/callback/route.ts)).
+- 19:24 - **Signing out of one device no longer signs you out everywhere.** The sign-out call defaulted to "all devices", so signing out of the family iPad also signed you out on your phone ([lib/useSession.ts](lib/useSession.ts)).
+- 19:24 - The Settings "Sign out" button no longer flashes back to live after a successful sign-out, where it could be tapped twice ([components/SettingsScreen.tsx](components/SettingsScreen.tsx)).
+- 19:24 - A story saved just as you left it now still gets linked to its Continue card, so deleting it from the Library later clears the card instead of leaving a ghost ([lib/storyHistory.ts](lib/storyHistory.ts)).
+
+### Changed
+
+- 19:24 - End-of-story sheet copy is now honest: **"Start your story library?"** replaces "Keep this story?". Signing in saves stories made *after* that point; carrying over the one you just read is Step 11, which isn't built yet ([components/SaveStorySheet.tsx](components/SaveStorySheet.tsx)).
+
+### Security
+
+- 19:24 - Cover delete now accepts only our exact public Blob host and rejects percent-encoded paths, so two spellings of one picture can't slip past the "is a saved story still using this?" check ([lib/imageClient.ts](lib/imageClient.ts)). Cover suite: 30 to 34 checks.
+
+### Added
+
+- 19:24 - **[scripts/verify-reader-exit.mjs](scripts/verify-reader-exit.mjs)**: a free check that leaving a story at 70% records 70% both on the Continue card and in the library. It's the gap all six other suites missed.
+- 19:24 - Review process: after a full-codebase review on the new model, the diff was also reviewed by OpenAI's Codex CLI (read-only) and `/security-review`. Codex's 2 findings and the security review's candidates were all checked against the code and rejected with reasons.
+
+## 2026-09-26
+
+### Added
+
+- 13:17 - **A Settings screen, and with it a way to sign out.** Until now there wasn't one: `signOut()` had been sitting in the code with nothing calling it, so the only way back to a signed-out app was clearing your browser data. Settings had been in the nav all along marked "Soon"; it's real now. It shows the email you're signed in as and a Sign out button, or the sign-in form if you aren't signed in ([components/SettingsScreen.tsx](components/SettingsScreen.tsx), [app/settings/page.tsx](app/settings/page.tsx)). Signing out leaves your stories safe in your library. Deliberately just the account for now - deleting an account has to clear its cover pictures too, and promising that here before it works would be worse than leaving it out. Music is still honestly marked "Soon".
+- 13:17 - **[scripts/verify-settings.mjs](scripts/verify-settings.mjs)** - 29-check suite over the new screen: guest and signed-in states, the nav item no longer being disabled, signing out and staying signed out across a reload, the sample cards being real buttons, and the screen at iPhone and iPad in light and dark. Costs nothing to run - no stories are generated and no rows are written.
+
+### Fixed
+
+- 13:17 - **The "Popular this week" and "Quick stories" cards did nothing when tapped.** They were always sample content with no story behind them, which was defensible while everything on Home was invented - and stopped being defensible once real story cards appeared on the same screen looking identical. Tapping one now starts a new story in that card's genre, which is what you wanted from it anyway ([components/HomeScreen.tsx](components/HomeScreen.tsx)).
+
+### Changed
+
+- 13:17 - **Merged the latest `main`** into the accounts branch, bringing the `/r/<slug>` tracking links and the own-traffic Analytics opt-out alongside the accounts work. All five existing regression gates re-run green afterwards: 37/37, 18/18, 42/42, 16/16, 30/30.
+
+## 2026-09-24
+
+### Fixed
+
+- 17:14 - **Stories about famous characters got no cover and a misleading error (#103).** Ask for Aladdin and you got the whole story with a blank cover reading "The cover didn't come through this time" - which sounds like a glitch you should retry. It wasn't. Gemini declines to draw named copyrighted characters, and it declines by answering *successfully with no picture attached* rather than by erroring, so the app couldn't tell a refusal from a dropped connection. Claude has no such filter, so the story itself wrote perfectly happily. Two changes:
+  - **The app now knows the difference.** A refusal and a network failure are separate errors, and the reader says "We can't draw famous characters, but your story is all here" instead of implying something broke. Nothing to retry, and it no longer pretends otherwise.
+  - **A cover is attempted twice before giving up.** If the first try is declined, the second drops the character's name and the story title from the picture request and describes the character instead - which is all a cover ever needed. Measured: the trigger is the *name*, wherever it appears (the title carries it too, since the title is built from the name), while the setting on its own is fine. A story about "Elsa, a young queen in a blue gown who can freeze water" now gets its cover. One about "Aladdin, a street boy from Agrabah with a magic lamp" still doesn't, because the description identifies him even unnamed - and that one gets the honest message. The retry costs a second image call only when the first is refused, never on the normal path, and never more than twice.
+
+  To be clear about what this is not: the second attempt asks for a different, generic character. It is not a way to get the trademarked one.
 
 ## 2026-09-23
 
@@ -20,12 +134,129 @@ All notable changes to this project are documented here, grouped by day, each en
 
 - 21:36 - **Per-application tracking links (#96)** — `/r/<anything>` (e.g. `/r/acme-oct`) records its own row in Vercel Analytics, then forwards to the landing page. Any slug works, no deploy per application ([app/r/[slug]/page.tsx](app/r/[slug]/page.tsx), [components/TrackingForward.tsx](components/TrackingForward.tsx)). Client-side forward on purpose — a server redirect would silently record zero. `noindex`. How-to in [README.md](README.md#tracking-links).
 - 21:36 - **Exclude own visits from Analytics (#96)** — open any page with `?notrack=1` once per device; that browser stops being counted (`?notrack=0` undoes it). `<Analytics />` now mounted via [components/SiteAnalytics.tsx](components/SiteAnalytics.tsx) with a `beforeSend` filter.
+- 18:18 - **Home shows your own stories (#92, Step 8 - closes #67).** A "Your recent stories" shelf carrying the six most recent saved stories, each with its cover, genre and how far it's been read. Tapping one opens it straight away: the row is already in hand, so there's no spinner and no `?story=` round trip the way the Library's cards take. "All" goes to the Library. Signed-in only - a guest's single story is already the Continue card directly above, and a shelf repeating it would be the same story shown twice.
+- 18:18 - **The invented shelves now know when to leave.** "Popular this week" and "Quick stories" were always placeholder content. They stay for anyone with nothing real to show - a guest, or a signed-in user on their first visit, because a Home stripped back to an empty state is worse than one showing what the app can make - and disappear the moment there is a real story to show instead.
+- 18:18 - **[scripts/verify-home-recent.mjs](scripts/verify-home-recent.mjs)** - 18-check Playwright suite over the new shelf: guest, signed-in-with-nothing, and signed-in-with-eight-stories; the six-card cap, newest-first ordering, progress on a card, the invented shelves yielding, "All", opening a card, and the shelf at dark and iPad. Rows are seeded through PostgREST rather than generated, so it costs nothing to run.
 
-## 2026-09-06
+### Security
+
+- 18:18 - **A cover could be deleted by spelling its URL differently.** `/api/delete-illustration` refuses to delete any cover a saved story still points at, but the check and the deletion disagreed about what identifies a picture: the check is exact string equality against the stored URL, while Blob's `del()` accepts several spellings of the same file (a stray `?x=1`, a `#fragment`, a `?download=1`, a differently-cased host). Any of those slipped past the check as "unreferenced" and then deleted the picture anyway, leaving a saved story with a permanently broken cover. The route now reduces the URL to one canonical form - and rejects anything that isn't one of our own cover URLs outright - before both the check and the delete ([lib/imageClient.ts](lib/imageClient.ts), [app/api/delete-illustration/route.ts](app/api/delete-illustration/route.ts)). Nine new assertions in the cover-lifecycle suite hold the line (21 checks to 30).
 
 ### Changed
 
+- 17:04 - **Cover pictures are now ON by default.** A story with a cover is the version worth showing anyone, and hiding the app's best feature behind a toggle most people never found meant almost nobody saw it. Controlled by a single `ILLUSTRATE_BY_DEFAULT` constant in [app/create/page.tsx](app/create/page.tsx) — flip it to `false` and illustrations go back to opt-in, with nothing else to change. The toggle's own "On by default" / "Off by default" label reads from the same constant, so the copy can't drift from the behaviour. **Cost note:** every story now makes a real ~$0.04 Gemini image call, where previously only opted-in stories did. This is the dial to turn if the bill climbs.
+
+### Fixed
+
+- 18:18 - **A cover landing mid-story reset how far you had read.** Covers generate in the background while the story is already on screen, and when one arrived it rewrote the saved slot without the reading position written since - so Home's Continue card dropped back to 0%, resuming reopened at the top of a story already half read, and a finished story kept offering to continue. Worst for guests, whose slot is the only copy of that progress, and now the default path since cover pictures went on by default this afternoon. `updateContinueStory` in [lib/storyHistory.ts](lib/storyHistory.ts) now carries progress and reading time forward, the same way it already carried the library row id.
+- 18:18 - **Interactive stories showed as barely started no matter how far in you were.** Their per-beat saves only ever wrote story content, never progress, so the row froze at whatever the first beat inserted - visible on both the Library cards and the new Home shelf. Progress now travels on its own path per beat, as it already did for classic stories ([app/create/page.tsx](app/create/page.tsx)).
+- 18:18 - **Leaving a story while it was still being saved could make the next story overwrite it.** Saving a new story takes a round trip; leaving during that window deliberately stops tracking the row, but the save coming back re-armed it - pointing the next story's writes at the previous story's row and overwriting it in place. The save now checks it is still on the same story before claiming the row.
+- 18:18 - **"Popular this week" flashed before your own stories on Home.** The check skipped the moment before the app knows who is signed in, when a signed-in user is indistinguishable from a guest - precisely the flash it was written to prevent ([components/HomeScreen.tsx](components/HomeScreen.tsx)).
+- 17:11 - **The end-of-story sign-in sheet was effectively unreachable in real use.** It borrowed the Continue card's "finished" rule — 2 minutes of reading for a quick story, 10 for a longer one — but that rule is tuned to fail safe in the opposite direction: being too strict there just means Home keeps offering to resume a story, while being too strict *here* means never asking at all. A quick story reads aloud in 60-90 seconds, and the reader's clock pauses whenever the tab is hidden, so a parent who puts the phone down mid-story banks nothing. Now reaching the end is the signal, with a 30-second floor purely to exclude a scroll-slam ([lib/signInPrompt.ts](lib/signInPrompt.ts)). The Continue card's own rule is untouched. Caught in UAT.
+- 17:04 - **Re-ran all four regression gates** against a freshly resumed Supabase project, covering the three persistence fixes from 2026-09-17 that had shipped unverified: 36/36 sign-in sheet, 42/42 Library screen, 16/16 signed-in persistence, 21/21 cover lifecycle.
+
+## 2026-09-17
+
+### Added
+
+- 19:37 - **The end-of-story sign-in sheet (#92, Step 7)** — a guest who has just *finished* a story gets asked, once, whether they want to keep it. Built to the approved design, Direction A frame A2.
+  - **[components/SaveStorySheet.tsx](components/SaveStorySheet.tsx)** — a bottom sheet over the story (not a centred dialog: the story stays visible behind the scrim, which is the whole argument for signing in). Wraps the existing [components/SignInForm.tsx](components/SignInForm.tsx) rather than growing a second copy of the email/send/resend logic. Escape, "Not now", and a tap on the scrim all do the same thing; the story behind it can't scroll while it's open; focus moves to the sheet, not the email field, so the keyboard doesn't fly up over a story a child is still looking at.
+  - **The ask fires on finishing, never on opening.** Classic stories use the same rule Home already uses to retire a Continue card — scrolled to the end **and** enough time actually spent (2 min quick / 10 min longer), so a fast scroll to the bottom doesn't count. Interactive stories fire on reaching "The End". Opening a story that was already finished doesn't ask: that isn't the same moment.
+  - **[lib/signInPrompt.ts](lib/signInPrompt.ts)** — "Not now" snoozes the ask for a week rather than forever. The design doc's own critique of this direction was "one ask, one chance"; asking at the end of every story is worse. A garbled or far-future stored value is treated as expired rather than silently muting the sheet for years.
+  - **"Saved on this phone only" in the Library** — the standing honesty line, sitting under the title and above the tabs for a signed-out visitor. B's honesty inside A's structure, per the design recommendation: no permanent banner nagging on Home.
+- 19:37 - **[scripts/verify-signin-sheet.mjs](scripts/verify-signin-sheet.mjs)** — 36-check Playwright suite covering the ask, the snooze (live / expired / garbled / clock-skewed), who *doesn't* get asked, the Library line, and the sheet at iPhone 12 Pro + iPad in light and dark. Entirely a guest suite, so it needs no Supabase, no seeded rows, and no generated stories.
+
+### Fixed
+
+- 19:37 - **Deleting an interactive story left a ghost Continue card on Home.** Every beat after the first rewrote the local continue slot wholesale, dropping the library row id stamped on it — so the delete could no longer tell that Home's card was the same story. Same defect hit every illustrated classic story the moment its cover landed. New `updateContinueStory` in [lib/storyHistory.ts](lib/storyHistory.ts) merges in place and keeps the id; `saveContinueStory` still replaces outright, which is correct when a *different* story takes the screen.
+- 19:37 - **Resuming a story from Home stopped saving its progress.** The library row was never picked back up, so every progress write silently no-opped: the card's "% read" and `updated_at` froze, which also skewed eviction order (eviction is by `updated_at`). [app/create/page.tsx](app/create/page.tsx) now reads the row id back off the slot.
+- 19:37 - **A regenerated story inherited the read state of the one it replaced**, showing up in the Library as already finished — and suppressing the new sign-in ask, which reads the same rule. `updateStory` in [lib/storyRepo.ts](lib/storyRepo.ts) now resets `progress`/`time_spent` on a replace-in-place regenerate, and only then.
+- 19:37 - **"Regenerate" could overwrite a story you had already opened.** The "opened" flag was only flipped locally once the database round trip came back, leaving a window where a regenerate landed on top of a story instead of beside it. It's now flipped the instant the story is opened; a failed write errs toward keeping the story.
+
+### Removed
+
+- 19:37 - **The `/auth/test` magic-link harness is gone.** With a real sign-in form on the Library and in the end-of-story sheet, it was a second publicly-routable magic-link sender spending the same Brevo 300/day quota, protected only by an `AUTH_HARNESS_TOKEN` env var that had to stay correctly set on every environment. That variable can now be deleted from the Vercel project.
+
+## 2026-09-06
+
+### Added
+
+- 20:47 - **The Library screen is live (#92, Step 6)** — the first user-facing piece of accounts. `/library` is a real route (not another view in `/create`'s state machine), reached from the global nav, where **Library takes the seat Favourites used to hold**. Built to the approved design in [docs/designs/library-accounts-directions.html](docs/designs/library-accounts-directions.html), Direction A frame A1.
+  - **[components/LibraryScreen.tsx](components/LibraryScreen.tsx)** — cover grid (two-up on a phone, auto-filling columns from 700px), History/Favourites tabs, a capacity meter that counts quietly to 17 and warns for the last three slots, and per-story delete behind a confirmation that names the story it is about to take. Cards show the genre, when the story was made, and how far through it you are; a story with no generated cover falls back to its genre gradient, so the grid looks deliberate rather than broken for the 90% of stories with illustrations switched off.
+  - **Favourites is a labelled empty shell**, shipping for real with #55. Showing the tab now is what makes the 20-story cap feel survivable; hiding it would mean re-teaching the screen later.
+  - **Tapping a card opens that story** — `/create?story=<id>` loads the row by id ([lib/useStory.ts](lib/useStory.ts)), hydrates the reader, tracks the row so progress keeps saving, and marks it opened so a later regenerate lands *beside* it instead of overwriting a story you had already read. The id is stripped from the URL once the story is in hand. A story that has since been deleted or evicted lands on Home with a reason rather than an empty reader.
+  - **[components/SignInForm.tsx](components/SignInForm.tsx)** — email, "Send me a link", a "check your email" state and a 45-second resend cooldown, used inline in the guest empty state. Built as its own component because Step 7's end-of-story sheet needs exactly the same thing, and two copies would drift. **A guest can now actually sign in from the app**, not just from the test harness.
+  - **The guest state is a pitch, not a locked door** — nothing on this screen is gated; it explains what an account buys (your last 20 stories, on any device) and offers the form.
+  - **[components/AppNav.tsx](components/AppNav.tsx)** — Library replaces Favourites in all three nav shapes (bottom bar, landscape rail, tablet sidebar). Favourites isn't gone, it moved inside the Library as a tab, so the nav keeps five seats instead of growing a sixth.
+  - **[scripts/verify-library-screen.mjs](scripts/verify-library-screen.mjs)** — 42 assertions driving the real screen as a guest and as a real signed-in user, checking the **database** after every mutation rather than trusting the UI's word for it. Rows are seeded through PostgREST rather than generated, because this suite is about the screen and 19 real generations would cost money and minutes without testing anything more.
+
+### Changed
+
+- 20:47 - **A story card is dated from when the story was made, not when it was last touched.** `updated_at` is bumped by every progress tick and by opening a story, so dating a card from it relabelled a two-month-old story "Today" for the crime of being read. `SavedStory` now carries `createdAt` alongside the inherited `savedAt`; the sort and the eviction order still use `updated_at`, which is what they want.
+- 20:47 - **Deleting a story now takes its Continue card with it.** The local continue slot carries the library row id it mirrors, so a delete clears Home's Continue card only when it is that same story — deleting story #14 leaves the card for story #3 alone. Without this, Home kept offering to resume a story that existed nowhere.
+- 20:47 - **`deleteStory` reads the cover it is about to orphan instead of trusting the caller.** A Library card can sit on screen for minutes while another tab regenerates that story and attaches a new cover; deleting from the cached URL would then destroy a cover the row no longer points at while orphaning the one it does. Same stale-value trap that replace-in-place already closed.
+- 20:47 - **A failed cover lookup no longer aborts the save it precedes.** `currentCover` degrades to "nothing to clean up" rather than throwing, so a transient read error leaks a Blob worth a fraction of a cent instead of costing a regenerate its place in the library.
+- 20:47 - **A failed library load now offers Try again** instead of a red line over an empty grid, and the message no longer promises a pull-to-refresh gesture the screen doesn't implement.
+
+### Fixed
+
+- 20:47 - **The delete confirmation is keyboard-safe** — Escape closes it, focus lands on "Keep it" rather than "Delete", and focus returns to the card's menu button on close.
+- 20:47 - **The "Opening your story…" cover has a way out.** The fetch behind it has no timeout, so a request that never settled would have left a full-screen overlay with no escape but a reload.
+
+### Added
+
+- 19:10 - **Cover images are now deleted only when nothing references them (#92, Step 5 — closes the #46 landmine).** A saved story's cover can no longer be destroyed by leaving the screen. The rule is "unreferenced", not "not yours": a cover must outlive every story row that points at it, whoever owns them — which is also the correct answer for a guest, whose covers are referenced by no row at all, so one rule covers everybody. Ordering is fixed everywhere: remove the reference first (clear the slot, overwrite or delete the row), delete the Blob second, and only if the first succeeded.
+  - **[supabase/migrations/003_cover_is_referenced.sql](supabase/migrations/003_cover_is_referenced.sql)** — a `security definer` function answering one boolean, plus a partial index on `image_url`. Definer because RLS makes a plain count unable to tell "referenced by someone else" (must refuse) from "referenced by nobody" (safe to delete) — both come back as zero rows. Granted to `anon` as well as `authenticated`, since guests orphan covers too. **Applied by hand in the SQL editor**, like 001 and 002.
+  - **[lib/coverBlob.ts](lib/coverBlob.ts)** — the single place that requests a Blob delete, so the guest path and the database layer can't drift apart.
+  - **[lib/storyRepo.ts](lib/storyRepo.ts)** — covers now go when their row goes: a regenerate that replaces an unread story deletes the cover it displaces, and `deleteStory` takes the cover with the row.
+- 19:10 - **The library holds 20 stories and evicts the oldest past that** (`evictBeyondLimit`, fired after each save). Eviction is **silent** — the capacity meter arrives with the Library screen in Step 6. The story just saved is structurally safe from its own eviction: it was written moments ago, so migration 002's trigger puts it at the top of the `updated_at` order. Deliberately does not reuse `listStories()`, which drops rows it can't map — a corrupt row would be invisible to eviction and leave the library permanently over the cap.
+- 19:10 - **[scripts/verify-cover-lifecycle.mjs](scripts/verify-cover-lifecycle.mjs)** — 21 assertions covering the whole lifecycle with **real** Blobs. Real ones matter: `deleteIllustration()` no-ops on anything outside its own path prefix, so a suite built on fake URLs passes whether the code works or not. **Deletes every story belonging to `TEST_USER_EMAIL` and generates ~$0.16 of real cover images**, so it stays pointed at a throwaway account and isn't for a watch loop.
+
+- 17:20 - **Stories save themselves to your library (#92, Step 4)** — a signed-in user's stories are now mirrored into Supabase as they're created, in both classic and interactive mode, plus covers and reading position. No user-facing surface yet: the Library screen lands in Step 6. Guests are completely unaffected — every persistence call no-ops without a signed-in user, and the localStorage continue slot still works exactly as before (it remains the only copy a guest has).
+  - **[lib/stories.ts](lib/stories.ts)** — pure mapping between the app's story shape and a `stories` row, with no Supabase calls, so it's testable without a database. `selections` and `content` are separate columns: the setup half is identical for both story modes, so the Library can render a card without first discriminating on mode, and a future list query can skip dragging every beat over the wire. `fromRow` returns null rather than throwing — one corrupt row must cost one card, not the whole Library.
+  - **[lib/storyRepo.ts](lib/storyRepo.ts)** — every Supabase call for stories. Reads deliberately carry **no** `user_id` filter: RLS enforces that in Postgres, and a client-side `.eq()` would read like security while protecting nothing. `user_id` appears only on insert, where the `with check` policy verifies it.
+  - **[lib/useLibrary.ts](lib/useLibrary.ts)** — shared store, because the Library grid and Home's Continue card both read the list and a write from anywhere has to move both. A generation counter discards out-of-order fetches, so a slow response for one user can't land in the next user's library after a sign-out/sign-in.
+  - **[lib/useStory.ts](lib/useStory.ts)** — deliberately *not* shared: per-screen state keyed by story id, so two open readers can't overwrite each other.
+- 16:41 - **[supabase/checks/rls_two_user_check.sql](supabase/checks/rls_two_user_check.sql)** — a re-runnable two-user RLS check, committed rather than run ad hoc because it must be re-run after any policy change. Eight assertions covering both directions of read isolation, a blocked update and delete of another user's row, and a forged insert. Self-cleaning: seed rows are deleted on the way out, an error rolls the whole block back, and a broken *policy* records a FAIL row instead of raising, so the results table survives to name it.
+
+### Changed
+
+- 19:10 - **`/api/delete-illustration` is no longer an open delete.** It refuses (409) any cover a story row still points at, and **fails closed** (503) if that check itself errors — the opposite of the rate limiter above it, deliberately: a delete we can't verify is a delete we don't do. The cost of refusing is an orphaned Blob worth a fraction of a cent; the cost of proceeding blind is a child's story losing its cover permanently.
+- 19:10 - **Cover cleanup got its own rate-limit budget** (60/60s, [lib/rateLimit.ts](lib/rateLimit.ts)). It had been sharing the 3-per-60s budget sized for *paid generation*, which is the opposite kind of request — cleanup costs nothing and deletes something nothing references. A higher cap is safe here specifically because of the reference check above: the worst any caller can achieve through that endpoint is deleting orphans, which is its entire purpose.
+- 19:24 - **Em dashes thinned out where they read as machine-written, kept where they do real work.** The rule applied: remove the em dash where it was standing in for a **colon before a list** or a **full stop between two clauses** (the lazy-connector pattern that reads as AI-written); keep it where it is a genuine rhetorical pause or a paired parenthetical, which is simply good writing. Changed: the page title and OG card title (also better SEO convention), "three layouts:", "a solo build:", "Invent a hero:", and the story-mode toggle split into two sentences. Kept: the landing hero's beat before "and no two stories", the interactive section's "— because the plot is theirs", the roadmap aside, the demo story's comic beat, the cover-failure line's reassuring pause, and the setup deck's "Swipe to explore — tap to choose".
+- 19:24 - **Both story prompts now steer the model's punctuation** ([lib/storyPrompt.ts](lib/storyPrompt.ts), [lib/stepPrompt.ts](lib/stepPrompt.ts)) — previously they said nothing, so **generated stories** carried em dashes freely, and those are the real product output rather than the chrome around it. The instruction asks for em dashes **sparingly, for a real pause, never as a routine connector**, rather than banning them: routine use is the AI tell, not the punctuation mark itself, and children's prose uses it legitimately. Verified against freshly generated stories.
 - 18:36 - **Landing page CTA copy: "Create a story — free" → "Create a story for free"** — both instances, the hero and the closing section ([LandingHero.tsx](components/landing/LandingHero.tsx), [app/page.tsx](app/page.tsx)). Drops the em dash from the button label.
+- 16:31 - **Branch merged up to `main`**, so the accounts work now sits on top of the landing page (#97). The app is at `app/create/page.tsx`; the #46 cover-blob landmine moved with it.
+
+
+### Fixed
+
+- 19:10 - **A regenerate could have deleted the cover of the story it was saving** — found by `/code-review`, in code written the same hour. A cover is on screen a full round trip before the update attaching it to its row commits, so during that window the client *and* the database both report it as unreferenced. Tapping Regenerate there would have deleted a Blob that the in-flight update then pointed a saved story at, and the server's reference check couldn't help because the reference genuinely hadn't landed. The screen no longer tries to reason about a signed-in user's covers at all: only the database layer deletes those, reading the row itself to decide.
+- 19:10 - **Replace-in-place trusted a stale client copy of the cover URL.** It now reads the row's actual `image_url` immediately before overwriting it — `UPDATE ... RETURNING` hands back the *new* row, so the displaced value has to be fetched deliberately rather than assumed.
+- 19:10 - **A partly-failed eviction left deleted stories on screen.** The first bad delete threw and skipped the refresh. Each row is now counted only once it is actually gone, so a partial pass still refreshes and the remainder is retried by the next save.
+- 19:10 - **Routine cleanup was being rate-limited into permanent leaks.** Sharing the generation budget meant a few regenerates in a minute got a cleanup refused — and a refused cleanup orphans that Blob forever, because the row referencing it is already deleted.
+- 17:36 - **A new story could silently overwrite a story you'd already read.** Navigating Home or starting a new story never cleared the tracked library row, so the next story was treated as a regenerate of the previous one and replaced it in place. Real data loss, introduced and caught the same afternoon. Every exit from a story now clears the tracked row — that, not the `opened` flag, is what keeps each story in its own row.
+- 17:36 - **"Try again" left a discarded draft in the library every time.** `opened` was set the moment the reader appeared, but Try again lives inside that same screen — so the replaces-unread branch was unreachable and three regenerates left four rows. `opened` now marks a story as kept when it's *re-opened* later (a resume, and the Library in Step 6), which is the moment it stops being a draft.
+- 17:36 - **Reading position never reached the database, and a late cover reset it to zero.** Content and progress are now separate column sets — they change on completely different schedules — and the reader mirrors its position onward only when its local write actually happened, so the saved row tracks the same throttle as the Continue card.
+- 17:36 - **A background refresh failure blanked an already-loaded Library**, and a refresh with nothing subscribed wrote an empty "not loading" snapshot that the next Library mount would have rendered as "no stories yet". Auto-save triggers that refresh constantly while the Library is closed, so it was the common path, not an edge case.
+- 17:36 - **A malformed story id surfaced a retryable error instead of not-found** — offering a "Try again" that could never succeed.
+- 17:36 - **The RLS check left its forged probe row behind on the one run where it matters** — the failing one, where a bogus row would sit in a real user's library.
+
+### Verified
+
+- 19:12 - **Cover lifecycle verified end-to-end — 21/21, zero console errors (#92, Step 5).** The two that matter: a cover a saved row still points at **cannot** be deleted (the endpoint refuses it and the Blob survives), and eviction past the cap removes the oldest story **and** its cover. Existence is checked with `head()` against the Blob store, never a public HEAD — Vercel's edge cache keeps answering 200 for a deleted cover, which would have made this suite report false results in both directions.
+- 19:12 - **Step 4 regression gate re-run after the Step 5 changes — 16/16.** REST calls went 10 → 11, exactly accounting for the new authoritative cover read before a replace-in-place.
+- 19:12 - **`/code-review` (4 findings, all confirmed and fixed) and `/security-review` (no HIGH/MEDIUM findings).** Both design fixes made the code *smaller* — once the database is the only authority on what a row points at, the client-side cover cache and its whole class of lag bugs simply disappeared. Security review cleared the `security definer` function (one boolean, `search_path = ''`, fully qualified, explicit grants), the unauthenticated endpoint (now bounded to deleting orphans, where before it would have deleted any story's cover), and client-driven eviction (RLS scopes it to the caller's own rows).
+  - **Carry-forward for Step 6:** `markCurrentStoryOpened`'s `opened` flag is unreachable today, but becomes reachable when the Library can open a story — at which point a concurrent content update could reset it to `false` and let a regenerate overwrite a story the user had read.
+
+- 18:05 - **The story library verified end-to-end with a real signed-in session — 16/16 (#92, Step 4 complete).** [scripts/verify-library-signed-in.mjs](scripts/verify-library-signed-in.mjs) drives a real browser as a real signed-in user, then reads the rows back *through RLS with that user's own token* rather than as an admin, so what it asserts is what a user can actually see. Proves a row lands with the right title, mode, selections and prose; a regenerate replaces that row **in place** instead of stacking drafts; reading position and time reach the row; and leaving a story to create a new one produces a **second** row with the first one's text and progress untouched — the exact data-loss path found earlier the same day. Committed as a reusable regression gate, since Steps 5 and 6 both build on this layer. **It deletes every story belonging to `TEST_USER_EMAIL`, so it must stay pointed at a throwaway account.**
+  - Worth recording: one assertion failed on the first run because *the test* scrolled to the top of the story before leaving, which correctly wrote `progress = 0`. Progress is deliberately **last position, not furthest** (a UAT decision, so resuming reopens where you left off). The check now captures progress immediately before leaving and asserts it survives unchanged.
+
+- 16:47 - **Two-user RLS check passed, all 8 assertions (#92, Step 3 complete).** User B cannot read, update, delete, or forge user A's stories. This is the check the anonymous one couldn't stand in for: a policy of `using (true)` passes an anonymous test and still shows every parent every other family's stories. **Run it without RLS** in the SQL editor — it must start as the table owner to seed a row per user, then switches role itself.
+- 17:15 - **Guest path verified unchanged end-to-end** (Playwright, 390x844): full setup deck through generation to the reader, local slot written, **zero Supabase requests**, zero console errors. Re-run after the review fixes. Guests are still every real user, so this was the regression that mattered.
+- 16:49 - **29-case round-trip on the row mapper** — both story modes plus malformed content, missing selections, an unparseable timestamp, an absent `beatChoices` array, and out-of-range progress. Column list and sort order checked against the live table (a deliberately bad column name returns 400, so the check is meaningful).
+- 17:44 - **`/code-review` (7 findings, all confirmed and fixed) and `/security-review` (no HIGH/MEDIUM findings)** run against the branch. Security review noted two non-vulnerabilities worth tracking: the RLS check operates on the two oldest real `auth.users` rows, which should become dedicated test users before real families sign up; and Supabase **Site URL** still points at localhost, which stays harmless only until Step 7 ships a sign-in UI.
+- 16:35 - **Supabase was awake** — no idle pause to recover from. Health probe that tells a real outage apart from the resume trap: DNS resolves, `/auth/v1/settings` returns 200, and `/rest/v1/stories` returns `200 []`. A `PGRST205` on that last one is the trap, not a dropped table.
 
 ## 2026-09-05
 
@@ -87,6 +318,46 @@ All notable changes to this project are documented here, grouped by day, each en
 ### Fixed (production)
 
 - 15:10 - **Production was down: story generation returned 502 (#99)** — found while capturing screenshots. Two stacked faults: the Anthropic API key was invalid (`401 authentication_error`) *and* the account had no credit (`400 invalid_request_error`). The site loaded normally throughout, so the outage was invisible until someone actually tried to create a story. Key rotated and credits added; generation verified locally. **Production still needs the new key in Vercel env vars + a redeploy.**
+
+## 2026-09-04
+
+### Added
+
+- 23:28 - **Database schema moved into the repo** — [supabase/migrations/](supabase/migrations/) now holds `001_stories.sql` (table + RLS) and `002_updated_at_trigger.sql` as the source of truth, with a README covering how to rebuild. Previously the schema existed only inside the plan doc, which would have made recovery a manual transcription job. Every file is idempotent (`if not exists` / `drop policy if exists` / `create or replace`), so re-running one against a healthy project is a no-op rather than a `42P07`. Applied by hand through the Supabase SQL editor — there is no CLI link and no service-role key in the repo by design, so nothing here runs automatically.
+
+- 21:41 - **Accounts foundation: Supabase, schema + RLS, magic-link auth (#92, Steps 1-3)** — the plumbing for optional accounts. No user-facing surface yet; the Library and sign-in sheet land in Steps 6-7. Branch `feat/92-accounts-auth-foundation`, not yet merged.
+  - **Supabase clients** — [lib/supabase/client.ts](lib/supabase/client.ts) (browser) and [lib/supabase/server.ts](lib/supabase/server.ts) (per-request, never module-scoped: a shared instance would leak one user's session into another's request). Only the publishable key is used anywhere; the service-role key is deliberately absent from the project so no code path can bypass RLS.
+  - **`stories` table + RLS + a `set_updated_at` trigger.** The trigger is load-bearing, not tidiness: `default now()` never fires on UPDATE, and eviction-oldest-by-`updated_at` would otherwise delete the story being actively read.
+  - **Magic-link auth** via `token_hash`/`verifyOtp` ([app/auth/callback/route.ts](app/auth/callback/route.ts)) rather than the PKCE code exchange, so a link opened in a different browser than requested it still works. `verifyOtp` reads no browser-local state — verified by source inspection after a `pkce_`-prefixed token looked like it might reintroduce the problem.
+  - **[proxy.ts](proxy.ts)** for session refresh — *not* `middleware.ts`, which Next 16.3 deprecated.
+  - **[lib/useSession.ts](lib/useSession.ts)** — session hook in the same `useSyncExternalStore` shape as the existing stores, plus `sendMagicLink()` / `signOut()`.
+  - **Daily Supabase keep-alive cron** ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts) + [vercel.json](vercel.json)), `CRON_SECRET`-guarded, daily rather than weekly because a weekly job leaves no margin against a 7-day pause timer.
+  - **[docs/external-services.md](docs/external-services.md)** — register of all external accounts: credential locations, free-tier ceilings, failure cascades, deliberate-config decisions, and a renewal calendar.
+  - **Brevo SMTP added to the stack** — forced earlier than planned: Supabase locks email-template editing behind custom SMTP, and its built-in sender is ~2/hour and unsupported for production. Chosen over Resend because it sends to any recipient without owning a domain, so email is not blocked on the naming decision (#68).
+
+### Changed
+
+- 23:28 - **Vercel Deployment Protection turned off for previews** (dashboard, not in the repo) — its SSO wall intercepted `/auth/callback` with a redirect to `vercel.com/sso-api`, which breaks magic links opened from a mail app, since iOS in-app webviews don't share the browser's Vercel cookie. Safe to disable because `/auth/test` has its own server-side `AUTH_HARNESS_TOKEN` gate, and that gate is what actually protects the Brevo quota. Preview URLs are now publicly reachable.
+- 23:28 - **Supabase redirect allowlist gained the preview wildcard** (dashboard) — `https://children-story-app-git-*-aio-studios.vercel.app/**`. Required, not optional: when a redirect target isn't allowlisted Supabase does **not** error, it silently falls back to Site URL. With Site URL still `http://localhost:3000`, an unlisted preview would have sent a phone to its own localhost with no diagnostic anywhere.
+
+- 21:41 - **Next.js 16.2.10 → 16.3.1** — closes 9 advisories including a middleware/proxy bypass in App Router + Turbopack. Done *before* writing `middleware.ts`, since auth that can be bypassed is not auth. 16.3 also renamed the `middleware` file convention to `proxy`.
+
+### Fixed
+
+- 21:41 - **Open redirect in the magic-link callback (found by `/code-review`)** — `?next=/%09/evil.example` sent a freshly-authenticated user to `https://evil.example/`. `URLSearchParams` decodes `%09` to a literal tab, and the WHATWG URL parser strips tab/LF/CR *before* parsing, turning `/<tab>/evil.example` into protocol-relative `//evil.example`. Same for `%0A`/`%0D`. Replaced the prefix denylist in [lib/authRedirect.ts](lib/authRedirect.ts) with an origin check — resolve against a sentinel origin and require it unchanged — so correctness no longer depends on enumerating attacker tricks. **The original 18 tests all passed**: they only covered attacks already imagined, which is exactly how this class of bug survives review.
+- 21:41 - **The auth test harness was a public magic-link sender on preview deploys** — [app/auth/test/page.tsx](app/auth/test/page.tsx) gated only on production, while preview env vars point at the *production* Supabase project and Brevo sender. Added a required `?t=` token on any deploy, failing closed when unset. Verified across all four env/token combinations.
+- 21:41 - **Proxy ran on routes that never used it** — every API call paid a Supabase `/auth/v1/user` round-trip for signed-in users. Dropped `api/*` from the matcher, plus `auth/callback`, where a failed `getUser()` could emit `maxAge:0` cookie deletions onto the same response carrying the newly established session.
+- 21:41 - **Stale session state and half-done sign-out hygiene** — [lib/useSession.ts](lib/useSession.ts) now resets its module snapshot when the last listener detaches (a remount could otherwise serve a stale signed-in state), and sign-out clears the sticky `has-created` flag via a new `clearLocalStoryState()` in [lib/storyHistory.ts](lib/storyHistory.ts), which the shared-device rationale required but the code only half delivered.
+
+### Verified
+
+- 23:28 - **Magic-link sign-in verified on real hardware, both hard cases.** **Cross-browser:** link requested in Safari, opened and verified in Chrome, session established. **Cross-device:** requested on a phone against the Vercel preview, delivered to a mail app, opened in the browser iOS chose, session established. Together these empirically confirm the `pkce_`-prefixed `token_hash` is inert — the verifier cookie lives only in the requesting browser and `verifyOtp` never reads it, which until now was an assumption read off the `auth-js` source. Resolves the "not yet verified" note below; only the two-user RLS check remains in Step 3.
+- 23:28 - **`proxy.ts` skipping `/auth/callback` does not break session cookies** — proved with a throwaway route that set a cookie via `next/headers` `cookies()` and returned a self-constructed `NextResponse.redirect`; `set-cookie` was present on the 307. Route deleted after use.
+- 23:28 - **The Supabase outage was the Free-tier 7-day idle pause**, as suspected. Resuming restored everything — no data lost, no schema rebuild. **Trap worth remembering:** during a resume the API gateway answers *before* Postgres does, so `/auth/v1/settings` returns healthy config and REST returns a clean `401` while a table query still 404s with `PGRST205` "could not find the table in the schema cache". That combination is indistinguishable from a dropped table. It is not one — wait and re-poll. This cost a wrong diagnosis mid-session.
+- 23:28 - **Known gap: the keep-alive cron is running nowhere.** [vercel.json](vercel.json) exists only on the `feat/92-accounts-auth-foundation` branch, and Vercel runs crons only on **production** deployments, so pushing the branch does *not* protect the project — it will keep auto-pausing every 7 days until either #92 merges or a dependency-free ping route lands on `main`.
+
+- 21:41 - **Magic-link sign-in works end-to-end on desktop** — `/auth/callback` → `307` → `/`, session established. `/code-review` (6 findings, all fixed) and `/security-review` (no new HIGH/MEDIUM) both run against the branch. Build, lint, 21 redirect-guard cases, and all four harness-gate combinations pass.
+  - **Not yet verified:** sign-in has not been retested since `auth/callback` was removed from the proxy matcher; the real-device cross-device test and the two-user RLS check are both still outstanding. Blocked at session end by the Supabase project no longer resolving in DNS — most likely the 7-day idle auto-pause, since the project was created 2026-08-16 and the keep-alive cron only protects a *deployed* app (this branch was never pushed).
 
 ## 2026-08-16
 

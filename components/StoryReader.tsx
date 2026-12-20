@@ -22,9 +22,23 @@ const TICK_MS = 15_000;
 //  - PERSIST: last scroll position + cumulative ACTIVE reading time (paused while the tab is hidden)
 //    are written on scroll (throttled), on a periodic tick, on tab-hide, and on unmount, so both the
 //    "% read" and the time-gated completion stay current however the reader is left.
-function useReaderProgress(initialProgress: number, initialTimeSpent: number) {
+function useReaderProgress(
+  initialProgress: number,
+  initialTimeSpent: number,
+  onProgressSaved?: (progress: number, timeSpentMs: number) => void,
+) {
   const targetRef = useRef(initialProgress);
   const baseTimeRef = useRef(initialTimeSpent);
+  // Ref-held so a caller passing an inline arrow doesn't re-run this effect (and re-attach every
+  // scroll/visibility listener) on each render.
+  const onSavedRef = useRef(onProgressSaved);
+  // Synced in its own effect, declared before the listener effect below so it is already current on
+  // mount. Assigning during render trips react-hooks/refs, and re-running the listener effect on
+  // every render (which an inline arrow in the deps would cause) would re-attach every scroll and
+  // visibility listener each time.
+  useEffect(() => {
+    onSavedRef.current = onProgressSaved;
+  }, [onProgressSaved]);
   useEffect(() => {
     function computeDenom(): number {
       return document.documentElement.scrollHeight - window.innerHeight;
@@ -42,8 +56,19 @@ function useReaderProgress(initialProgress: number, initialTimeSpent: number) {
     function totalTimeMs(): number {
       return baseTimeRef.current + accumulated + (activeStart != null ? Date.now() - activeStart : 0);
     }
-    function save() {
-      saveProgress(computeFraction(), totalTimeMs());
+    // The last position measured while the story was actually on screen. The unmount save can't
+    // measure: React runs this effect's cleanup after the next view is already in the DOM, so
+    // computeFraction() there reads Home's page, not the story's - a short page with nothing to
+    // scroll, which reads as 1 and marked every story left mid-read as finished.
+    // Seeded from the resume target, since the restore scroll lands a frame or more after mount.
+    const resumeTarget = targetRef.current;
+    let lastFraction = resumeTarget > 0.001 && resumeTarget < 0.999 ? resumeTarget : computeFraction();
+    function save(fraction = computeFraction()) {
+      lastFraction = fraction;
+      const time = totalTimeMs();
+      // Only mirror onward when the local write actually happened, so the library row is updated on
+      // exactly the same throttle as localStorage rather than on every scroll tick.
+      if (saveProgress(fraction, time)) onSavedRef.current?.(fraction, time);
     }
 
     // Restore only for a genuine mid-story resume (not ~top, not ~end/complete). The programmatic
@@ -61,6 +86,9 @@ function useReaderProgress(initialProgress: number, initialTimeSpent: number) {
 
     let lastWrite = 0;
     function onScroll() {
+      // Measured on every event, not just the throttled ones, so the unmount save has the real final
+      // position rather than wherever the last throttled write happened to land.
+      lastFraction = computeFraction();
       const now = Date.now();
       if (now - lastWrite < PROGRESS_THROTTLE_MS) return;
       lastWrite = now;
@@ -85,14 +113,19 @@ function useReaderProgress(initialProgress: number, initialTimeSpent: number) {
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
       if (restoreTimer) clearTimeout(restoreTimer);
-      save(); // final position + time on unmount (in-app nav away from the reader)
+      save(lastFraction); // final position + time on unmount (in-app nav away from the reader)
     };
   }, []);
 }
 
-export type CoverStatus = "idle" | "loading" | "loaded" | "failed";
+// "refused" is distinct from "failed" on purpose: nothing went wrong, the picture just can't be
+// made for this character (#103), and telling someone to try again would be a lie.
+export type CoverStatus = "idle" | "loading" | "loaded" | "failed" | "refused";
 
 type StoryReaderProps = {
+  // Fired only when progress was actually persisted locally - lets a signed-in reader mirror the
+  // same position into their library row without the reader knowing anything about accounts.
+  onProgressSaved?: (progress: number, timeSpentMs: number) => void;
   genreSelection: GenreSelection;
   title: string;
   story: string;
@@ -146,20 +179,25 @@ export function StoryCover({ status, url, icon }: { status: CoverStatus; url: st
     return <img className="story-reader-hero" src={url} alt="" />;
   }
 
-  // Failed (or loaded with no url): graceful, non-broken fallback; the story stands on its own.
+  // Failed, refused, or loaded with no url: graceful, non-broken fallback; the story stands on its
+  // own. The two messages differ because the situations do - one is worth retrying and one isn't.
+  const message =
+    status === "refused"
+      ? "We can't draw famous characters, but your story is all here."
+      : "The cover didn't come through this time — but your story is all here.";
   return (
     <div className="story-reader-hero is-failed" role="img" aria-label="Cover illustration unavailable">
       <span className="story-reader-hero-fail-orb" aria-hidden="true">{icon}</span>
-      <span className="story-reader-hero-fail-text">The cover didn&apos;t come through this time — but your story is all here.</span>
+      <span className="story-reader-hero-fail-text">{message}</span>
     </div>
   );
 }
 
-export function StoryReader({ genreSelection, title, story, coverStatus, coverUrl, initialProgress, initialTimeSpent, onRegenerate, onBackToSetup }: StoryReaderProps) {
+export function StoryReader({ genreSelection, title, story, coverStatus, coverUrl, initialProgress, initialTimeSpent, onRegenerate, onBackToSetup, onProgressSaved }: StoryReaderProps) {
   const { icon, label, accent } = genreDisplay(genreSelection);
   const paragraphs = splitParagraphs(story);
   const accentVars = { "--accent-light": accent.light, "--accent-dark": accent.dark } as CSSProperties;
-  useReaderProgress(initialProgress, initialTimeSpent);
+  useReaderProgress(initialProgress, initialTimeSpent, onProgressSaved);
 
   return (
     <main className={`story-reader-canvas ${fredoka.variable} ${nunito.variable}`}>
