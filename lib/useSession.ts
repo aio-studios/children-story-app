@@ -77,7 +77,10 @@ export async function sendMagicLink(email: string): Promise<MagicLinkResult> {
   });
   if (error) {
     console.error("Magic link request failed:", error.message);
-    return { ok: false, message: "We couldn't send that link. Check the address and try again." };
+    if (error.status === 429) {
+      return { ok: false, message: "We can't send another code just yet. Wait a minute, then try again." };
+    }
+    return { ok: false, message: "We couldn't send that code. Check the address and try again." };
   }
   return { ok: true };
 }
@@ -99,14 +102,14 @@ export async function verifyEmailCode(email: string, code: string): Promise<Magi
 
 // Clearing local story state is shared-device hygiene: without it, signing out on the family iPad
 // leaves the last story sitting on Home for the next person - and leaves the sticky "has created a
-// story" flag set, which would greet them as a returning user. In `finally` so a failed network
-// sign-out still clears local state - the DB copy is the durable one for signed-in users.
+// story" flag set, which would greet them as a returning user.
 // `scope: "local"` because auth-js defaults to "global", which would also sign the parent out on
 // every other device - signing out of the family iPad must not sign them out of their own phone.
 export async function signOut(): Promise<void> {
-  try {
-    await createClient().auth.signOut({ scope: "local" });
-  } finally {
-    clearLocalStoryState();
-  }
+  const { error } = await createClient().auth.signOut({ scope: "local" });
+  // auth-js returns its errors. Most still end the session on this device, but one doesn't: an expired
+  // session it can't refresh, usually because we're offline. The store above has already heard if the
+  // session ended, so a user still in it means nobody was signed out.
+  if (error && snapshot.user) throw error;
+  clearLocalStoryState();
 }

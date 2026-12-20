@@ -6,16 +6,27 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Added
 
+- 21:20 - **[scripts/verify-library-saves.mjs](scripts/verify-library-saves.mjs)**: 17 free checks for the fixes below. The old code fails 13 of them. [scripts/verify-rate-limit-keys.mjs](scripts/verify-rate-limit-keys.mjs) now has 13 checks and can run against a stand-in for Upstash.
 - 19:55 - **The daily keep-alive now covers Upstash too.** Upstash deletes a free database after about 30 days with no requests. That had already happened: the live site ran with no story limit and refused every new cover, with nothing to warn us. The daily run now also writes one small timestamp to Upstash ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts)). If that fails, the run shows as failed in Vercel and the log names Upstash; the Supabase pings still go out. No new settings needed.
 - 14:00 - **Sign in by typing a code (#92 Step 11).** The email now carries a code as well as the link, and you type it right where you asked for it ([components/SignInForm.tsx](components/SignInForm.tsx), [lib/useSession.ts](lib/useSession.ts)). Found in UAT: a link often opens in a different browser from the one the story was made in, so it signed you in and left the story behind. After the code, the sheet tells you the story was saved, or that it wasn't and will be retried. On the Library and Settings, the code takes you Home, where the save happens. **Needs the code added to both Supabase email templates**, on dev and on live.
 
 ### Fixed
 
+- 21:20 - **Found in the final code review of the accounts work (#92 Step 12):**
+  - **A saved story could be overwritten by a different one.** This happened if a regenerate failed and you went "Back to setup" to make something else, or if two stories were open in two tabs ([app/create/page.tsx](app/create/page.tsx), [lib/storyHistory.ts](lib/storyHistory.ts)).
+  - **One failed save no longer stops a story saving.** It's retried, and the next page catches the library up.
+  - **Regenerating a half-read story** no longer moves your place in the old one.
+  - **Signing out:** Settings warns you if a story is only on this device, since signing out deletes it. If sign-out fails because you're offline, it says so instead of getting stuck ([components/SettingsScreen.tsx](components/SettingsScreen.tsx), [lib/useSession.ts](lib/useSession.ts)).
+  - **IP addresses were being kept for good.** A setting in the rate limiter stored them with no end date, while the privacy page said they're forgotten. It's off now ([lib/rateLimit.ts](lib/rateLimit.ts)).
+  - **If Supabase is down, pages load in about 3 seconds** for signed-in parents, not 25 ([proxy.ts](proxy.ts)).
+  - **"Send again" waits 60 seconds**, as Supabase does, and asking too soon is no longer blamed on the email address.
 - 20:43 - **Leaving a story no longer deletes the only copy.** Found in UAT: "Back to setup" and "Make another story" deleted a guest's story, so signing in afterwards had nothing to save. Now a story that isn't in a library stays on the device, with its picture, until the next story replaces it ([app/create/page.tsx](app/create/page.tsx)). If it wasn't finished, Home offers to continue it.
 - 19:51 - **The live site's rate limit works again.** Upstash had archived the free database for inactivity, so live had no limit on stories and refused every new cover. Replaced it with a new free database and redeployed the same code. Checked on live with empty requests (no AI cost): the 4th story request within a minute is now refused, and cover requests get past the limiter. No code change. Details in [docs/external-services.md](docs/external-services.md).
 
 ### Changed
 
+- 21:20 - **Interactive stories have a per-connection limit for signed-in users** (50 pages a minute), like stories and covers already did ([app/api/story-step/route.ts](app/api/story-step/route.ts)).
+- 21:20 - **The privacy page** now says that a guest's cover picture is stored by us until their next story replaces it, and that the rate limiter also sees a signed-in account's ID ([app/privacy/page.tsx](app/privacy/page.tsx)).
 - 14:00 - [scripts/verify-guest-import.mjs](scripts/verify-guest-import.mjs) now has 76 checks, still free. The email and an accepted code are faked, since a script can't read a mailbox.
 
 ## 2026-12-18

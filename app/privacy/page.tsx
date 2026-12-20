@@ -6,7 +6,7 @@ import { Wordmark } from "@/components/Wordmark";
 /* Privacy (#92, Step 9). A static server component like the landing page, and reachable from it,
    Settings and the sign-in screens, so it works for someone who hasn't signed in.
 
-   Every claim here is checked against the code it describes (2026-10-11). When what we store or who
+   Every claim here is checked against the code it describes (2026-12-19). When what we store or who
    processes it changes - a new vendor, a new column, a new cookie - update this page in the same PR.
    Plain language on purpose. Not legal advice: have a lawyer read it before Storykins charges money. */
 
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   description: "What Storykins stores, who helps us run it, and how to delete everything.",
 };
 
-const UPDATED = "October 11, 2026";
+const UPDATED = "December 19, 2026";
 
 export default function PrivacyPage() {
   return (
@@ -49,7 +49,12 @@ export default function PrivacyPage() {
         <p>
           To write your story, the choices you make are sent to the AI companies listed below. After
           that, your current story is saved in your browser on this device only. We don&apos;t keep a
-          copy, and clearing your browser data deletes it.
+          copy of it, and clearing your browser data deletes it.
+        </p>
+        <p>
+          The exception is its cover picture, if it has one. We store that at a long, random web
+          address, and delete it when your next story on this device replaces it. If you clear your
+          browser data before then, the picture stays in our storage, with nothing linking it to you.
         </p>
 
         <h2>If you sign in</h2>
@@ -96,8 +101,9 @@ export default function PrivacyPage() {
             <strong>Brevo</strong> sends the sign-in emails.
           </li>
           <li>
-            <strong>Upstash</strong> briefly holds IP addresses to stop anyone generating hundreds of
-            stories a minute. Each one is forgotten within about a minute.
+            <strong>Upstash</strong> briefly holds your IP address, and your account&apos;s ID number if
+            you&apos;re signed in, to stop anyone generating hundreds of stories a minute. Each one is
+            forgotten within a few minutes.
           </li>
         </ul>
 

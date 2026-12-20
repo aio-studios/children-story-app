@@ -27,7 +27,7 @@ import { AppShell } from "@/components/AppShell";
 import { SaveStorySheet } from "@/components/SaveStorySheet";
 import { isSignInAskSnoozed, isStoryFinished, slotArrivesFinished, snoozeSignInAsk } from "@/lib/signInPrompt";
 import { useSession } from "@/lib/useSession";
-import { evictBeyondLimit, markOpened, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
+import { StoryGoneError, evictBeyondLimit, markOpened, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
 import { deleteCoverBlob } from "@/lib/coverBlob";
 import { refreshLibrary } from "@/lib/useLibrary";
 import { ImportNotice, importGuestStory, trackSave } from "@/lib/importGuestStory";
@@ -166,6 +166,8 @@ function CreateApp() {
   // A ref, not state: nothing renders from it. It only steers what the next write does, and it is
   // read from async generation callbacks that would otherwise capture a stale value.
   const savedRowRef = useRef<SavedRow | null>(null);
+  // Counts content saves, so a retry of an older one can tell that a newer one has replaced it.
+  const latestUpdateRef = useRef(0);
 
   function setSaved(row: SavedRow | null) {
     savedRowRef.current = row;
@@ -277,8 +279,14 @@ function CreateApp() {
     // afterwards would point the NEXT story's writes at this row - the exact overwrite-in-place
     // that setSaved(null) on every exit exists to prevent - and stamp its id onto another story's slot.
     const generationId = activeGenerationRef.current;
+    const previous = savedRowRef.current;
+    // A retry still waiting belongs to the story this one may be about to replace in the same row.
+    latestUpdateRef.current++;
+    // An opened story is kept and this one saved beside it, so stop tracking its row now: until the
+    // insert comes back, this story's reading position would be written to it.
+    if (previous?.opened) setSaved(null);
     try {
-      const saved = await saveNewStory(story, userId, savedRowRef.current);
+      const saved = await saveNewStory(story, userId, previous);
       if (activeGenerationRef.current !== generationId) {
         // The row exists either way. Still stamp its id onto the slot if the slot is this story, so
         // deleting it from the Library later clears its Continue card instead of leaving a ghost.
@@ -289,7 +297,7 @@ function CreateApp() {
       setSaved({ id: saved.id, opened: saved.opened });
       // Stamp the row id onto the local slot too, so deleting this story from the Library later can
       // tell that the Continue card on Home is the same story and clear it.
-      attachRowId(saved.id);
+      attachRowId(saved.id, story);
       refreshLibrary();
       // Trim back to the cap. Separate and fire-and-forget: a save that succeeded must not report as
       // failed because the eviction after it didn't, and the next save retries the trim anyway.
@@ -300,8 +308,9 @@ function CreateApp() {
         .catch(() => {});
     } catch {
       // Already logged by the repo. Deliberately silent here - a library sync failure is not
-      // something to interrupt a child's story with.
-      setSaved(null);
+      // something to interrupt a child's story with. If the user has moved on, the tracked row
+      // belongs to another story and stays.
+      if (activeGenerationRef.current === generationId) setSaved(null);
     }
   }
 
@@ -328,14 +337,26 @@ function CreateApp() {
   // Distinct from persistNewStory: this must never insert, or advancing a beat would duplicate the
   // story every time.
   async function persistStoryUpdate(story: PersistableStory) {
-    if (!savedRowRef.current || !userIdRef.current) return;
-    try {
-      await updateStory(savedRowRef.current.id, story);
-      refreshLibrary();
-    } catch {
-      // The row is gone (deleted elsewhere) or unreachable. Stop syncing to it rather than retrying
-      // into the same failure on every subsequent beat.
-      setSaved(null);
+    const row = savedRowRef.current;
+    if (!row || !userIdRef.current) return;
+    const update = ++latestUpdateRef.current;
+    // A failed save gets two more tries: a cover is only ever sent once, so nothing later would make up
+    // for it. Dropped as soon as there is a newer update, which carries everything this one does.
+    for (const retryAfterMs of [2_000, 8_000, null]) {
+      try {
+        await updateStory(row.id, story);
+        refreshLibrary();
+        return;
+      } catch (error) {
+        if (error instanceof StoryGoneError) {
+          // Deleted elsewhere: stop syncing to it, unless another story is on screen by now.
+          if (savedRowRef.current?.id === row.id) setSaved(null);
+          return;
+        }
+        if (retryAfterMs === null) return;
+        await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
+        if (latestUpdateRef.current !== update) return;
+      }
     }
   }
 
@@ -1094,6 +1115,9 @@ function CreateApp() {
             <button
               type="button"
               onClick={() => {
+                // As on every other way out: what's made next is a new story, not a retry of this one,
+                // and must not be saved over it.
+                releaseSavedRow();
                 setSetupStep(2);
                 setView("setup");
               }}

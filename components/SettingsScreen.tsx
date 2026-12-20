@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getContinueTitle, useContinueStory } from "@/lib/storyHistory";
 import { signOut, useSession } from "@/lib/useSession";
 import { SignInForm } from "./SignInForm";
 
@@ -27,6 +28,11 @@ export function SettingsScreen() {
   // Sign-out is a round trip. Without this the button stays live and a second tap fires a second
   // request against a session the first one is already tearing down.
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  // A story with no library row (the library was full, or the save failed) exists only on this device,
+  // and signing out clears the device.
+  const continueStory = useContinueStory();
+  const unsavedStory = continueStory && !continueStory.id ? continueStory : null;
   // Delete account: a two-step reveal, then the parent types DELETE. A toddler with the phone can
   // tap a button twice; they can't spell DELETE.
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -43,12 +49,14 @@ export function SettingsScreen() {
   async function handleSignOut() {
     if (signingOut) return;
     setSigningOut(true);
+    setSignOutFailed(false);
     try {
       await signOut();
     } catch {
       // Reset only on failure: on success the session store notifies and this swaps to the
       // signed-out pane, and clearing it first would flash the button back to "Sign out" on the way.
       setSigningOut(false);
+      setSignOutFailed(true);
     }
   }
 
@@ -108,10 +116,22 @@ export function SettingsScreen() {
             <button type="button" className="sk-set-signout" onClick={handleSignOut} disabled={signingOut}>
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
-            <p className="sk-set-note">
-              Signing out leaves your stories safe in your library. Sign back in any time to read them
-              again.
-            </p>
+            {signOutFailed && (
+              <p className="sk-set-error" role="alert">
+                You&apos;re still signed in. Check your connection and try again.
+              </p>
+            )}
+            {unsavedStory ? (
+              <p className="sk-set-error">
+                “{getContinueTitle(unsavedStory)}” isn&apos;t in your library, only on this device. Signing
+                out deletes it. Everything in your library stays safe.
+              </p>
+            ) : (
+              <p className="sk-set-note">
+                Signing out leaves your stories safe in your library. Sign back in any time to read them
+                again.
+              </p>
+            )}
           </>
         ) : (
           <>

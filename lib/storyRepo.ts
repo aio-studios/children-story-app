@@ -35,6 +35,10 @@ const EVICTION_BATCH = 50;
 // to delete from a stale value is how a saved story loses its cover. The row itself is the authority.
 export type PreviousRow = { id: string; opened: boolean };
 
+// The row isn't there any more (deleted, evicted, or not this user's), as opposed to a save that
+// failed and may work next time.
+export class StoryGoneError extends Error {}
+
 function fail(action: string, message: string): never {
   // The raw Supabase message goes to the console for us; callers show their own copy to the user.
   console.error(`stories: ${action} failed —`, message);
@@ -167,7 +171,10 @@ export async function updateStory(
   if (error) fail("update", error.message);
   // RLS turns "not yours" into zero rows rather than an error, and a story deleted in another tab
   // looks identical. Both mean the same thing to the caller: this row is gone, stop syncing to it.
-  if (!data) fail("update", "that story no longer exists");
+  if (!data) {
+    console.error("stories: update failed — that story no longer exists");
+    throw new StoryGoneError("that story no longer exists");
+  }
 
   const saved = fromRow(data);
   if (!saved) fail("update", "the saved story could not be read back");

@@ -11,10 +11,11 @@ const redis = new Redis({
   token: process.env.KV_REST_API_TOKEN!,
 });
 
+// No `analytics: true` on any limiter here: it stores every IP address and account id with no expiry,
+// and the privacy page promises they're forgotten within minutes.
 const ratelimit = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW),
-  analytics: true,
   prefix: "ratelimit",
 });
 
@@ -25,7 +26,6 @@ const STEP_RATE_LIMIT_MAX_REQUESTS = 15;
 const stepRatelimit = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(STEP_RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW),
-  analytics: true,
   prefix: "ratelimit:step",
 });
 
@@ -41,7 +41,6 @@ const DELETE_RATE_LIMIT_MAX_REQUESTS = 60;
 const deleteRatelimit = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(DELETE_RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW),
-  analytics: true,
   prefix: "ratelimit:del",
 });
 
@@ -54,9 +53,27 @@ const CONNECTION_CEILING_MAX_REQUESTS = 10;
 const connectionCeiling = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(CONNECTION_CEILING_MAX_REQUESTS, RATE_LIMIT_WINDOW),
-  analytics: true,
   prefix: "ratelimit:conn",
 });
+
+// The same ceiling for interactive pages, which also cost money. Higher, because pages are tapped
+// through quickly: three people at the 15/min step limit is 45.
+const STEP_CONNECTION_CEILING_MAX_REQUESTS = 50;
+const stepConnectionCeiling = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(STEP_CONNECTION_CEILING_MAX_REQUESTS, RATE_LIMIT_WINDOW),
+  prefix: "ratelimit:stepconn",
+});
+
+export async function checkStepConnectionCeiling(identifier: string): Promise<boolean> {
+  try {
+    const { success } = await stepConnectionCeiling.limit(identifier);
+    return success;
+  } catch (error) {
+    console.error("Step connection ceiling check failed, failing open:", error);
+    return true;
+  }
+}
 
 export async function checkConnectionCeiling(identifier: string, failClosed = false): Promise<boolean> {
   try {

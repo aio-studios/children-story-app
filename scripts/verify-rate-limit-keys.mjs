@@ -8,13 +8,16 @@
 // user's own budgets first, so runs can go back to back.
 //
 //   npm run dev  &&  node scripts/verify-rate-limit-keys.mjs
+//
+// Needs a working Upstash, and .env.local points at a dead one (#112). APP_URL and KV_REST_API_URL in
+// the environment override it, for running against a copy of the app with a stand-in.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const APP = 'http://localhost:3000';
+const APP = process.env.APP_URL ?? 'http://localhost:3000';
 
 const { createChunks } = await import(REPO + '/node_modules/@supabase/ssr/dist/module/utils/chunker.js');
 const { stringToBase64URL } = await import(REPO + '/node_modules/@supabase/ssr/dist/module/utils/base64url.js');
@@ -26,7 +29,7 @@ const env = Object.fromEntries(fs.readFileSync(REPO + '/.env.local', 'utf8')
   .map(l => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim().replace(/^"|"$/g, '')]));
 const URL_ = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const ref = new URL(URL_).hostname.split('.')[0];
-const redis = new Redis({ url: env.KV_REST_API_URL, token: env.KV_REST_API_TOKEN });
+const redis = new Redis({ url: process.env.KV_REST_API_URL ?? env.KV_REST_API_URL, token: env.KV_REST_API_TOKEN });
 
 let pass = 0, fail = 0;
 const check = (n, c, extra = '') => {
@@ -99,6 +102,10 @@ try {
   }
   check('a signed-in parent with a FRESH budget is limited on a connection that already made 10 stories', (await hit('generate-story', crowded, A)) === 429);
   check('...and on one that already made 10 cover pictures', (await hit('generate-illustration', crowded, A)) === 429);
+  const stepCeiling = new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(50, '60 s'), prefix: 'ratelimit:stepconn' });
+  for (let i = 0; i < 50; i++) await stepCeiling.limit(crowded);
+  check('...and on one that already made 50 interactive pages', (await hit('story-step', crowded, A)) === 429);
+  check('a guest there can still make interactive pages', (await hit('story-step', crowded)) === 400);
   check('a guest on that connection is unaffected by the signed-in ceiling', (await hit('generate-story', crowded)) === 400);
   // The two refused requests above spent one unit each of A's own budgets (own limit is checked
   // first), so start the per-account checks below from fresh again.

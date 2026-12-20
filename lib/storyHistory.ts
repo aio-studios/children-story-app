@@ -223,7 +223,9 @@ export function saveProgress(fraction: number, timeSpentMs: number): boolean {
 // the id, and there was no longer one to match.
 export function updateContinueStory(story: Saveable<ContinueStory>) {
   const existing = readSlot();
-  if (!existing) {
+  // Another tab may have put a different story in the slot. Carrying ITS row id onto this one would
+  // save this story over that one in the library.
+  if (!existing || !isSameStory(existing, story)) {
     saveContinueStory(story);
     return;
   }

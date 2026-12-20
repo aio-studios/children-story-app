@@ -1,4 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
+import { withTimeout } from "@/lib/withTimeout";
+
+const AUTH_TIMEOUT_MS = 3_000;
 
 // Who a rate limit counts against (#92, Step 10).
 //
@@ -17,8 +20,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function rateLimitKey(request: Request): Promise<string> {
   try {
     const supabase = await createClient();
-    const { data } = await supabase.auth.getClaims();
-    const claims = data?.claims;
+    const result = await withTimeout(supabase.auth.getClaims(), AUTH_TIMEOUT_MS, null);
+    const claims = result?.data?.claims;
     if (claims?.sub && claims.is_anonymous !== true) return `user:${claims.sub}`;
   } catch {
     // An auth hiccup must not block generation: fall back to the guest rule.

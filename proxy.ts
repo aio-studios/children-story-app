@@ -1,5 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { withTimeout } from "@/lib/withTimeout";
+
+// How long a page waits for the session refresh before it loads without one.
+const REFRESH_TIMEOUT_MS = 3_000;
 
 // Next 16.3 deprecated the `middleware` file convention in favour of `proxy` (same request-time
 // hook, new name + export). Kept deliberately thin: Next's own guidance is that this layer is not a
@@ -40,7 +44,11 @@ export async function proxy(request: NextRequest) {
   // getUser(), not getSession(): getSession() trusts whatever is in the cookie, which is attacker-
   // controllable. getUser() revalidates against the auth server. For a guest (no auth cookie at all)
   // this returns immediately without a network call, so the guest-first path pays nothing.
-  await supabase.auth.getUser();
+  //
+  // Time-limited because this sits in front of every page: with Supabase down, a signed-in user would
+  // otherwise wait about 30 seconds even for the landing page. Skipping it is safe, the browser's own
+  // client refreshes the session later.
+  await withTimeout(supabase.auth.getUser(), REFRESH_TIMEOUT_MS, null);
 
   // Must return THIS response object. Returning a different NextResponse drops the refreshed
   // cookies and produces random sign-outs that are miserable to debug.

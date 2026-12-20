@@ -9,9 +9,9 @@ import { sendMagicLink, verifyEmailCode } from "@/lib/useSession";
 // places that are otherwise nothing alike - the Library's guest empty state (#92 Step 6) and the end-of-story sheet
 // (Step 7). Two copies would drift the moment one of them fixed a cooldown or a validation message.
 
-// How long before "Send again" comes back. Long enough that a double-tap can't spend two of Brevo's
-// 300 daily emails, short enough that someone who genuinely didn't get the mail isn't stuck.
-const RESEND_COOLDOWN_S = 45;
+// How long before "Send again" comes back. Supabase refuses a second email to the same person within
+// 60 seconds (its default), so anything shorter offers a button that can only fail.
+const RESEND_COOLDOWN_S = 60;
 
 // Deliberately loose: the real check is whether the email arrives. A strict regex only ever rejects
 // addresses that are actually valid (+ tags, new TLDs, unicode locals) - the failure mode we can't

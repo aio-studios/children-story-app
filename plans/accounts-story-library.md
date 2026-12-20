@@ -1,14 +1,20 @@
 # Accounts + Story Library — Implementation Plan
 
-**Overall Progress:** `98%` — Steps 1–11 built; Step 11 UAT passed 2026-12-19, Step 12 left. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
+**Overall Progress:** `99%` — Steps 1–11 built; Step 12 built and reviewed 2026-12-19. Left: the live Supabase steps, final UAT, merge. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
 
 **Issue:** [#92](https://github.com/aio-studios/children-story-app/issues/92) (sub-issue A of epic [#23](https://github.com/aio-studios/children-story-app/issues/23))
 **Design:** [docs/designs/library-accounts-directions.html](../docs/designs/library-accounts-directions.html) — Direction A, frames A1–A3
-**Last updated:** 2026-12-18 (session 11)
+**Last updated:** 2026-12-19 (session 11)
 
 ## ▶ Resume point (2026-12-18, session 11)
 
-**✅ Step 11 UAT PASSED 2026-12-19 (round 3: real emailed code, story saved).** **▶ NEXT ACTION: Step 12**, then the PR to `main`.
+**✅ Step 11 UAT PASSED 2026-12-19 (round 3: real emailed code, story saved).** **✅ Step 12 done 2026-12-19:** reviewed, fixed, tested, draft PR to `main` open.
+
+**▶ NEXT ACTION, all before merging, each with Sarthak's OK:**
+1. Decide: keep the link in the sign-in email, or send only the code. Mail scanners can open the link first, which uses up both, and anyone can send a parent a link that signs them in to the sender's account. Code-only fixes both (remove the link from the templates and delete `/auth/callback`).
+2. LIVE Supabase: add `{{ .Token }}` to both email templates, set the Site URL to the live address, check the redirect list and the 60-second email interval, run migration 004, confirm 003.
+3. The two paid gates, after asking.
+4. Final UAT, merge, close #92.
 
 - **UAT round 1 (2026-12-19) failed:** signed in, nothing saved. The session the link opened in had no story (a different browser session, or "Make another story" was tapped first; not confirmed which). Fixed with a typed sign-in code.
 - **UAT round 2 (2026-12-19): the code worked, but nothing was saved.** By the logs and the dev database, the guest story was gone before the email was asked for: leaving the reader cleared it. Reproduced in the gate, then fixed: a story with no library row is never cleared on leaving, only replaced by the next one.
@@ -448,12 +454,12 @@ drop function if exists public.set_updated_at();
   - [x] 🟩 DB becomes truth afterward; local slot keeps holding only the active story
   - [x] 🟩 Never twice, never evicts, retries after a failure; Home note; sheet + privacy wording
 
-- [ ] 🟥 **Step 12: Verify, review, document**
-  - [ ] 🟥 `/verify` — guest path, sign-in, save, resume, delete, evict at 20, sign-out, account delete
-  - [ ] 🟥 Playwright at iPhone 12 Pro light + dark, plus iPad/landscape
-  - [ ] 🟥 `/code-review` + `/security-review` (RLS and session handling get real scrutiny)
-  - [ ] 🟥 `/document` — CHANGELOG, and replace the stale schema sketch at [docs/architecture.md](../docs/architecture.md) lines 11–15
-  - [ ] 🟥 UAT walkthrough, then close #92 and #67
+- [ ] 🟨 **Step 12: Verify, review, document**
+  - [x] 🟩 `/verify` — guest path, sign-in, save, resume, delete, evict at 20, sign-out, account delete. Free gates: guest-import 76, sheet 37, reader-exit 2, home 18, settings 29, library 42, delete-account 23, library-saves 17 (new), rate limits 13 (against a stand-in Upstash). Paid gates not run
+  - [x] 🟩 Playwright at iPhone 12 Pro light + dark, plus iPad/landscape: full journey on five screens
+  - [x] 🟩 `/code-review` + `/security-review` (RLS and session handling get real scrutiny): 11 fixed, 1 open (the email link, above)
+  - [x] 🟩 `/document` — CHANGELOG and [docs/architecture.md](../docs/architecture.md)
+  - [ ] 🟥 UAT walkthrough, then close #92 (#67 is closed)
 
 ## Risks
 
