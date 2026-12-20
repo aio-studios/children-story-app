@@ -13,7 +13,7 @@
 **▶ NEXT ACTION, all before merging, each with Sarthak's OK:**
 1. ✅ Decided 2026-12-19 (Sarthak): the sign-in email keeps both the link and the code. Accepted risks: a mail scanner can open the link first and use up both, and someone can send a parent a link that signs them in to the sender's account. If either happens for real, put a "Sign in" button page behind the link, or send only the code.
 2. LIVE Supabase: add `{{ .Token }}` to both email templates, set the Site URL to the live address, check the redirect list and the 60-second email interval, run migration 004, confirm 003.
-3. The two paid gates, after asking.
+3. ✅ The two paid gates passed 2026-12-19: signed-in library 16/16, covers 34/34 (real stories and pictures, dev project, stand-in Upstash).
 4. Final UAT, merge, close #92.
 
 - **UAT round 1 (2026-12-19) failed:** signed in, nothing saved. The session the link opened in had no story (a different browser session, or "Make another story" was tapped first; not confirmed which). Fixed with a typed sign-in code.
@@ -455,7 +455,7 @@ drop function if exists public.set_updated_at();
   - [x] 🟩 Never twice, never evicts, retries after a failure; Home note; sheet + privacy wording
 
 - [ ] 🟨 **Step 12: Verify, review, document**
-  - [x] 🟩 `/verify` — guest path, sign-in, save, resume, delete, evict at 20, sign-out, account delete. Free gates: guest-import 76, sheet 37, reader-exit 2, home 18, settings 29, library 42, delete-account 23, library-saves 17 (new), rate limits 13 (against a stand-in Upstash). Paid gates not run
+  - [x] 🟩 `/verify` — guest path, sign-in, save, resume, delete, evict at 20, sign-out, account delete. Free gates: guest-import 76, sheet 37, reader-exit 2, home 18, settings 29, library 42, delete-account 23, library-saves 17 (new), rate limits 13 (against a stand-in Upstash). Paid gates: signed-in library 16, covers 34
   - [x] 🟩 Playwright at iPhone 12 Pro light + dark, plus iPad/landscape: full journey on five screens
   - [x] 🟩 `/code-review` + `/security-review` (RLS and session handling get real scrutiny): 11 fixed, 1 accepted (the email link, above)
   - [x] 🟩 `/document` — CHANGELOG and [docs/architecture.md](../docs/architecture.md)
