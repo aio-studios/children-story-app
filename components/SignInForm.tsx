@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { markSignInEmailSent } from "@/lib/signInPrompt";
 import { sendMagicLink, verifyEmailCode } from "@/lib/useSession";
 
 // The sign-in ask, as one reusable block: email field → "Send me a code" → type the code (or tap the
@@ -72,7 +71,6 @@ export function SignInForm({ className, autoFocus = false, onSent }: Props) {
     setStatus("sending");
     const result = await sendMagicLink(trimmed);
     if (result.ok) {
-      markSignInEmailSent();
       setSentTo(trimmed);
       setCode("");
       setStatus("sent");

@@ -25,7 +25,7 @@ import { HomeScreen } from "@/components/HomeScreen";
 import { SetupDeck } from "@/components/SetupDeck";
 import { AppShell } from "@/components/AppShell";
 import { SaveStorySheet } from "@/components/SaveStorySheet";
-import { isSignInAskSnoozed, isSignInUnderWay, isStoryFinished, slotArrivesFinished, snoozeSignInAsk } from "@/lib/signInPrompt";
+import { isSignInAskSnoozed, isStoryFinished, slotArrivesFinished, snoozeSignInAsk } from "@/lib/signInPrompt";
 import { useSession } from "@/lib/useSession";
 import { evictBeyondLimit, markOpened, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
 import { deleteCoverBlob } from "@/lib/coverBlob";
@@ -703,10 +703,10 @@ function CreateApp() {
   }
 
   // Done with the story on screen: empties the continue slot and deletes the cover that orphans (#46).
-  // Not while a sign-in is under way and the story has no library row yet - the slot is what signing in
-  // saves. It stays until the next story replaces it.
+  // Not a story with no library row yet: the slot is its only copy, and what signing in saves, whenever
+  // that happens. It stays until the next story replaces it, which deletes its cover too.
   function clearFinishedStory() {
-    if (isSignInUnderWay() && continueStory && !continueStory.id) return;
+    if (continueStory && !continueStory.id) return;
     discardCover(coverUrl);
     clearContinueStory();
   }
@@ -725,7 +725,8 @@ function CreateApp() {
     setView("setup");
   }
 
-  // Leaving the reader via "Back to setup" reads as "done with this one" - clears the continue slot.
+  // Leaving the reader via "Back to setup" reads as "done with this one" - clears the continue slot,
+  // unless it holds the only copy (see clearFinishedStory).
   // Regenerating overwrites it instead (handled inside generateStory), and navigating Home via the
   // nav menu deliberately does NOT clear it, so Home can still offer to resume this story.
   function handleBackToSetupFromReader() {

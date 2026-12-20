@@ -465,7 +465,42 @@ await wipe();
   await p.getByRole('button', { name: 'Not now' }).click();
   await p.getByRole('button', { name: /make another/i }).click();
   await p.waitForTimeout(500);
-  check('without asking for the email, it clears as before', (await slotOf(p)) === null);
+  check('without asking for the email, it stays too', (await slotOf(p))?.interactive?.title === 'Six Part Story');
+  await ctx.close();
+}
+
+console.log('\nLEFT THE STORY FIRST, SIGNED IN AFTERWARDS (UAT 2026-12-19)');
+for (const [name, leave] of [['"Back to setup"', /back to setup/i], ['"Make another story"', /make another/i]]) {
+  await wipe();
+  const ctx = await context();
+  let p, title;
+  if (name.includes('Make another')) {
+    p = await finishedStoryInTheApp(ctx);
+    await p.getByRole('button', { name: 'Not now' }).click();
+    title = 'Six Part Story';
+  } else {
+    await ctx.route('**/auth/v1/otp*', r => r.fulfill({ json: {} }));
+    p = await guest(ctx, HALF_READ);
+    await open(p);
+    await p.getByRole('button', { name: /continue/i }).first().click();
+    await p.locator('.story-reader-story').waitFor({ state: 'visible' });
+    title = HALF_READ.title;
+  }
+  const deletes = [];
+  p.on('request', r => { if (r.url().includes('/api/delete-illustration')) deletes.push(r.url()); });
+  await p.getByRole('button', { name: leave }).first().click();
+  await p.waitForTimeout(500);
+  check(`${name}: the picture is not deleted`, deletes.length === 0);
+  await p.evaluate(() => window.next.router.push('/library'));
+  await p.waitForURL('**/library');
+  await askForCode(p);
+  await acceptCode(ctx);
+  await p.locator('#sk-signin-code').fill('123456');
+  await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await p.waitForURL('**/create');
+  await note(p).waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  const all = await rows();
+  check(`${name}: signing in from the Library saves it`, all.length === 1 && all[0].title === title && (await noteText(p)).includes(title), `${all.length} rows, note "${await noteText(p)}"`);
   await ctx.close();
 }
 

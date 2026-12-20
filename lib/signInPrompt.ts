@@ -63,28 +63,3 @@ export function snoozeSignInAsk(): void {
     /* storage blocked - this session's in-memory guard still holds; the next one asks again */
   }
 }
-
-// Someone who has asked for a sign-in email expects their story to be saved, so until they are in,
-// nothing may delete the only copy. In storage rather than in a component because the email can be
-// asked for on one screen and the story left on another, and a phone may reload the page while its
-// owner is in their mail app. An hour is how long the code and link last.
-const SIGN_IN_STARTED_KEY = "storykins:signin-email-sent-at";
-const SIGN_IN_WINDOW_MS = 60 * 60 * 1000;
-
-export function markSignInEmailSent(): void {
-  try {
-    window.localStorage.setItem(SIGN_IN_STARTED_KEY, String(Date.now()));
-  } catch {
-    /* storage blocked - then there is no saved story to protect either */
-  }
-}
-
-export function isSignInUnderWay(): boolean {
-  try {
-    const sentAt = Number(window.localStorage.getItem(SIGN_IN_STARTED_KEY) ?? NaN);
-    const age = Date.now() - sentAt;
-    return age >= 0 && age < SIGN_IN_WINDOW_MS;
-  } catch {
-    return false;
-  }
-}
