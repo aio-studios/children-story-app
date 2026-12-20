@@ -10,6 +10,7 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Fixed
 
+- 19:51 - **The live site's rate limit works again.** Upstash had archived the free database for inactivity, so live had no limit on stories and refused every new cover. Replaced it with a new free database and redeployed the same code. Checked on live with empty requests (no AI cost): the 4th story request within a minute is now refused, and cover requests get past the limiter. No code change. Details in [docs/external-services.md](docs/external-services.md).
 - 14:00 - **"Make another story" no longer deletes a story you're signing in to save.** For an hour after the email is sent, the story stays on the device until another one replaces it ([lib/signInPrompt.ts](lib/signInPrompt.ts), [app/create/page.tsx](app/create/page.tsx)).
 
 ### Changed

@@ -1,6 +1,6 @@
 # External Services Register
 
-**Last updated:** 2026-09-04 21:41
+**Last updated:** 2026-12-19 19:51
 
 Every third-party account Storykins depends on: what it does, where its credentials live, what it
 costs, what breaks when it fails, and when it needs renewing.
@@ -17,6 +17,7 @@ crash the build, it just stops working for users at some later date with no warn
 |---|---|---|
 | **2027-08-16** | **Brevo SMTP key expires** | Generate a new key in Brevo → update it in Supabase's SMTP settings. **Nothing warns you.** When it lapses, magic-link emails stop sending: existing sessions keep working, so the app looks healthy while no one new can sign in. |
 | Rolling, every 7 days idle | Supabase project auto-pause (Free tier) | Automated **only for deployed code** — the daily cron in [vercel.json](../vercel.json) pings the DB, but Vercel crons run on deployments, so a feature branch that is never pushed keeps nothing alive. **This already bit us once** (2026-09-04): the project stopped resolving in DNS entirely — not just refusing connections — which looks alarmingly like a deleted project. `dig` returns NXDOMAIN, identical to a non-existent project ref. Restore from the dashboard. |
+| Rolling, when idle | Upstash free database gets archived | **Not automated yet.** **This already bit us once** (found 2026-12-19): live ran with no story limit and refused every new cover, with nothing to warn us. Check: Vercel → Storage should say "Available", not "Uninstalled". Fix: disconnect the dead one, create a new free one for Production + Preview, then redeploy. |
 
 ## Accounts
 
@@ -27,7 +28,7 @@ crash the build, it just stops working for users at some later date with no warn
 | **Vercel** | Hosting, API routes, cron, Web Analytics, Speed Insights | Vercel account (GitHub login) | Free tier |
 | **Vercel Blob (live)** | Generated cover image storage | `BLOB_READ_WRITE_TOKEN` — **Vercel only** since #111 | 5GB included; **cuts off access rather than billing overage** |
 | **Vercel Blob (dev)** | Cover pictures made on a laptop + every test fixture (#111, 2026-10-12). Store `storykins-dev`, **public** access (must match live: the app shows covers by URL, and a private store refuses public uploads) | `BLOB_READ_WRITE_TOKEN` in `.env.local` only. In Vercel it's connected to the project for **Development only** with a `DEV` prefix, so it can never reach the live site. The live token is kept as a commented-out line | 5GB included |
-| **Upstash Redis** (via Vercel Marketplace) | Per-IP rate limiting (#39) | `KV_REST_API_URL` / `KV_REST_API_TOKEN` (+ `KV_URL`, `REDIS_URL`, read-only token) — injected by the integration | Free tier |
+| **Upstash Redis** (via Vercel Marketplace) | Per-IP rate limiting (#39). Database `storykins-live-ratelimit` (since 2026-12-19; the first one was archived for inactivity) | `KV_REST_API_URL` / `KV_REST_API_TOKEN` (+ `KV_URL`, `REDIS_URL`, read-only token) — injected by the integration, **Production + Preview only**. The `KV_*` values in `.env.local` still point at the archived database, so on a laptop stories have no limit and new covers are refused (#112) | Free tier: 1 database per account |
 | **Supabase** | Postgres + auth (#92). Project `xbmhlczhufgbumukcdvu` | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` — public by design. DB password + service-role key: **password manager only, never in the repo** | Free: 500MB DB / 1GB storage / 50k MAU |
 | **Brevo** | SMTP for Supabase auth emails | SMTP login + key — **Supabase dashboard only** (Project Settings → Authentication → SMTP). Secret. Username is the `…@smtp-brevo.com` login, *not* the sender address. | Free: 300 emails/day |
 | **GitHub** (`aio-studios`) | Repo, issues, [roadmap board](https://github.com/orgs/aio-studios/projects/1) | GitHub account | Free |
