@@ -448,7 +448,7 @@ drop function if exists public.set_updated_at();
   - Gotchas: @upstash/ratelimit keeps an in-memory "blocked" cache in the app, so a Redis reset can't unblock a user (the test waits instead); and the sliding window discounts the previous minute, so pre-fills must happen right before the check
   - Reviews: Codex caught two same-IP test checks that couldn't fail (fixed); `/code-review` caught the ceiling order and a test that could pass for the wrong reason (both fixed); `/security-review` found nothing ≥ 8
 
-- [x] 🟩 **Step 11: Guest → sign-in migration** (awaiting UAT)
+- [x] 🟩 **Step 11: Guest → sign-in migration** (UAT passed 2026-12-19)
 
   - [x] 🟩 On sign-in, save the single local continue slot automatically (changed from "offer to import", 2026-12-18)
   - [x] 🟩 DB becomes truth afterward; local slot keeps holding only the active story
