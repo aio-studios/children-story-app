@@ -12,13 +12,13 @@
 
 **▶ NEXT ACTION, all before merging, each with Sarthak's OK:**
 1. ✅ Decided 2026-12-19 (Sarthak): the sign-in email keeps both the link and the code. Accepted risks: a mail scanner can open the link first and use up both, and someone can send a parent a link that signs them in to the sender's account. If either happens for real, put a "Sign in" button page behind the link, or send only the code.
-2. LIVE Supabase: add `{{ .Token }}` to both email templates, set the Site URL to the live address, check the redirect list and the 60-second email interval, run migration 004, confirm 003.
+2. ✅ LIVE Supabase done 2026-12-19, with Sarthak's OK: `{{ .Token }}` in both email templates, Site URL set to `https://children-story-app-lac.vercel.app`, `/auth/callback` on that address added to the redirect list (it was missing), migration 004 run. Confirmed: 003 is there, 60 s between emails, RLS on. Live sends at most 30 emails an hour: raise it before sharing widely. No real live sign-in tested yet.
 3. ✅ The two paid gates passed 2026-12-19: signed-in library 16/16, covers 34/34 (real stories and pictures, dev project, stand-in Upstash).
 4. Final UAT, merge, close #92.
 
 - **UAT round 1 (2026-12-19) failed:** signed in, nothing saved. The session the link opened in had no story (a different browser session, or "Make another story" was tapped first; not confirmed which). Fixed with a typed sign-in code.
 - **UAT round 2 (2026-12-19): the code worked, but nothing was saved.** By the logs and the dev database, the guest story was gone before the email was asked for: leaving the reader cleared it. Reproduced in the gate, then fixed: a story with no library row is never cleared on leaving, only replaced by the next one.
-- **⚠️ Merge blocker: the LIVE email templates need `{{ .Token }}` too** (Magic Link and Confirm signup), before this code goes live. Otherwise the app asks for a code the email doesn't contain. Also update the copies in `supabase/email-templates/` (PR #109).
+- ✅ Done 2026-12-19. **Was a merge blocker: the LIVE email templates need `{{ .Token }}` too** (Magic Link and Confirm signup), before this code goes live. Otherwise the app asks for a code the email doesn't contain. Also update the copies in `supabase/email-templates/` (PR #109).
 - A real code from a real email worked (UAT round 2).
 
 - Keep-alive shipped to `main` (PR #113) and merged into this branch. Both projects are pinged daily.
@@ -438,7 +438,7 @@ drop function if exists public.set_updated_at();
   - [x] 🟩 Nickname-over-real-name nudge in the custom character form
   - [x] 🟩 Settings entry point for sign-out + delete account
   - Reviews: `/code-review` and Codex both caught silently-ignored cover failures (fixed). Codex also flagged three privacy-page overclaims (fixed) and a shared-URL race (rejected: every cover URL is a fresh random path). `/security-review`: no findings ≥ 8.
-  - **⚠️ Deploy dependency:** migration 004 must be run on the LIVE project before merge, or Delete account fails with "Your stories were deleted, but your account wasn't".
+  - ✅ Done 2026-12-19. **Deploy dependency:** migration 004 must be run on the LIVE project before merge, or Delete account fails with "Your stories were deleted, but your account wasn't".
 
 - [x] 🟩 **Step 10: Rate limiter keys on user** — built 2026-10-12
 

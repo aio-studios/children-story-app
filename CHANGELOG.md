@@ -26,6 +26,7 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Changed
 
+- 22:25 - **Live Supabase is set up for accounts (#92).** The live address is now the site address and an allowed place for sign-in links, both sign-in emails carry the code, and `delete_my_account` (migration 004) is in the database.
 - 21:20 - **Interactive stories have a per-connection limit for signed-in users** (50 pages a minute), like stories and covers already did ([app/api/story-step/route.ts](app/api/story-step/route.ts)).
 - 21:20 - **The privacy page** now says that a guest's cover picture is stored by us until their next story replaces it, and that the rate limiter also sees a signed-in account's ID ([app/privacy/page.tsx](app/privacy/page.tsx)).
 - 14:00 - [scripts/verify-guest-import.mjs](scripts/verify-guest-import.mjs) now has 76 checks, still free. The email and an accepted code are faked, since a script can't read a mailbox.

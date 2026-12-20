@@ -16,8 +16,7 @@ which on phones is most of the time. These link straight to our `/auth/callback`
 `lib/authRedirect.ts` allows (`magiclink`, `signup`, `email`).
 
 **The `{{ .Token }}` line is required.** The app asks people to type that code, which is the main way
-in; the link is the backup. On the dev project since 2026-12-19; **live still needs it before
-accounts launch.**
+in; the link is the backup. On both projects since 2026-12-19.
 
 **Editing a template needs custom SMTP** (Brevo) to be switched on for that project first.
 Supabase keeps templates read-only on its built-in sender.
