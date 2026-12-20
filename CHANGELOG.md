@@ -6,6 +6,7 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Added
 
+- 19:55 - **The daily keep-alive now covers Upstash too.** Upstash deletes a free database after about 30 days with no requests. That had already happened: the live site ran with no story limit and refused every new cover, with nothing to warn us. The daily run now also writes one small timestamp to Upstash ([app/api/cron/supabase-ping/route.ts](app/api/cron/supabase-ping/route.ts)). If that fails, the run shows as failed in Vercel and the log names Upstash; the Supabase pings still go out. No new settings needed.
 - 14:00 - **Sign in by typing a code (#92 Step 11).** The email now carries a code as well as the link, and you type it right where you asked for it ([components/SignInForm.tsx](components/SignInForm.tsx), [lib/useSession.ts](lib/useSession.ts)). Found in UAT: a link often opens in a different browser from the one the story was made in, so it signed you in and left the story behind. After the code, the sheet tells you the story was saved, or that it wasn't and will be retried. On the Library and Settings, the code takes you Home, where the save happens. **Needs the code added to both Supabase email templates**, on dev and on live.
 
 ### Fixed

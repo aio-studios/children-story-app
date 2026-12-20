@@ -1,6 +1,6 @@
 # External Services Register
 
-**Last updated:** 2026-12-19 19:51
+**Last updated:** 2026-12-19 19:59
 
 Every third-party account Storykins depends on: what it does, where its credentials live, what it
 costs, what breaks when it fails, and when it needs renewing.
@@ -17,7 +17,7 @@ crash the build, it just stops working for users at some later date with no warn
 |---|---|---|
 | **2027-08-16** | **Brevo SMTP key expires** | Generate a new key in Brevo → update it in Supabase's SMTP settings. **Nothing warns you.** When it lapses, magic-link emails stop sending: existing sessions keep working, so the app looks healthy while no one new can sign in. |
 | Rolling, every 7 days idle | Supabase project auto-pause (Free tier) | Automated **only for deployed code** — the daily cron in [vercel.json](../vercel.json) pings the DB, but Vercel crons run on deployments, so a feature branch that is never pushed keeps nothing alive. **This already bit us once** (2026-09-04): the project stopped resolving in DNS entirely — not just refusing connections — which looks alarmingly like a deleted project. `dig` returns NXDOMAIN, identical to a non-existent project ref. Restore from the dashboard. |
-| Rolling, when idle | Upstash free database gets archived | **Not automated yet.** **This already bit us once** (found 2026-12-19): live ran with no story limit and refused every new cover, with nothing to warn us. Check: Vercel → Storage should say "Available", not "Uninstalled". Fix: disconnect the dead one, create a new free one for Production + Preview, then redeploy. |
+| Rolling, every 30 days idle | Upstash deletes an unused free database | Automated since 2026-12-19: the daily cron also writes to it. Upstash emails a warning at about 15 and 22 days. **This already bit us once** (found 2026-12-19): live ran with no story limit and refused every new cover, with nothing to warn us. Check: Vercel → Storage should say "Available", not "Uninstalled". Fix: disconnect the dead one, create a new free one for Production + Preview, then redeploy. |
 
 ## Accounts
 
@@ -45,7 +45,7 @@ GitHub (aio-studios)
     ├── Upstash Redis ......... rate limiting; story gen FAILS OPEN, image gen FAILS CLOSED (#47)
     ├── Anthropic API ......... story generation dies — the one hard dependency with no fallback
     ├── Google AI Studio ...... cover art dies; degrades gracefully to no illustration
-    └── Cron (CRON_SECRET) .... keep-alive stops → Supabase pauses after 7 idle days
+    └── Cron (CRON_SECRET) .... keep-alive stops → Supabase pauses after 7 idle days, Upstash deleted after ~30
 
 Supabase (auth + Postgres)
 ├── Brevo SMTP ............... NEW sign-ins die; existing sessions unaffected (silent failure)
