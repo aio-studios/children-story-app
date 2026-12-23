@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-22
+
+### Added
+
+- 21:51 - **[scripts/verify-late-cover.mjs](scripts/verify-late-cover.mjs)**: 24 free checks for the fix below.
+
+### Fixed
+
+- 21:51 - **A cover is no longer lost if you leave while it's being painted** ([app/create/page.tsx](app/create/page.tsx), [lib/storyHistory.ts](lib/storyHistory.ts), [lib/storyRepo.ts](lib/storyRepo.ts)). Each one costs about $0.04. Both story modes, signed in or not.
+  - **Home, New story, Back to setup:** the story gets its cover when it's ready, on the device and in the library. If you're already back in the story, it appears there.
+  - **Regenerate:** the replaced story's cover is deleted instead of staying in storage for good.
+  - **"Back to setup" while signed in** no longer brings the Continue card back once the cover arrives.
+
 ## 2026-12-19
 
 ### Added

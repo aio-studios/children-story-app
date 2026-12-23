@@ -12,7 +12,7 @@ import {
   STORY_LENGTHS,
   TONES,
 } from "@/lib/storyOptions";
-import { ContinueStory, attachRowId, clearContinueStory, getContinueProgress, getContinueTimeSpent, saveContinueStory, savedSlotFor, updateContinueStory, useContinueStory } from "@/lib/storyHistory";
+import { ContinueStory, attachCover, attachRowId, clearContinueStory, getContinueProgress, getContinueTimeSpent, getSlotCover, isSameStory, saveContinueStory, savedSlotFor, updateContinueStory, useContinueStory } from "@/lib/storyHistory";
 import { InteractiveStory, LENGTH_BEAT_RANGE, StepAction, StepResult } from "@/lib/interactive";
 import { CustomCharacter, GenreSelection, Lesson, LessonSelection, ReadingLevel, SelectedCharacter, StoryLength, StoryMode, Tone } from "@/lib/types";
 import { PillSelector } from "@/components/PillSelector";
@@ -27,7 +27,7 @@ import { AppShell } from "@/components/AppShell";
 import { SaveStorySheet } from "@/components/SaveStorySheet";
 import { isSignInAskSnoozed, isStoryFinished, slotArrivesFinished, snoozeSignInAsk } from "@/lib/signInPrompt";
 import { useSession } from "@/lib/useSession";
-import { StoryGoneError, evictBeyondLimit, markOpened, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
+import { StoryGoneError, evictBeyondLimit, markOpened, saveCover, saveNewStory, saveStoryProgress, updateStory } from "@/lib/storyRepo";
 import { deleteCoverBlob } from "@/lib/coverBlob";
 import { refreshLibrary } from "@/lib/useLibrary";
 import { ImportNotice, importGuestStory, trackSave } from "@/lib/importGuestStory";
@@ -271,9 +271,10 @@ function CreateApp() {
 
   // Fire-and-forget by design: the story is already generated and on screen, so a failed save must
   // degrade to "not in the library yet", never to a broken reader. The local slot still holds it.
-  async function persistNewStory(story: PersistableStory) {
+  // Resolves to the library row's id, or null if there isn't one.
+  async function persistNewStory(story: PersistableStory): Promise<string | null> {
     const userId = userIdRef.current;
-    if (!userId) return;
+    if (!userId) return null;
     // Captured before the await for the same reason generateCover takes one: the insert takes a
     // round trip, and leaving the story in that window clears savedRow on purpose. Re-arming it
     // afterwards would point the NEXT story's writes at this row - the exact overwrite-in-place
@@ -292,7 +293,7 @@ function CreateApp() {
         // deleting it from the Library later clears its Continue card instead of leaving a ghost.
         attachRowId(saved.id, story);
         refreshLibrary();
-        return;
+        return saved.id;
       }
       setSaved({ id: saved.id, opened: saved.opened });
       // Stamp the row id onto the local slot too, so deleting this story from the Library later can
@@ -306,11 +307,13 @@ function CreateApp() {
           if (evicted > 0) refreshLibrary();
         })
         .catch(() => {});
+      return saved.id;
     } catch {
       // Already logged by the repo. Deliberately silent here - a library sync failure is not
       // something to interrupt a child's story with. If the user has moved on, the tracked row
       // belongs to another story and stays.
       if (activeGenerationRef.current === generationId) setSaved(null);
+      return null;
     }
   }
 
@@ -333,15 +336,15 @@ function CreateApp() {
     if (isStoryFinished(progress, timeSpentMs)) maybeAskToSave();
   }
 
-  // Updates the row for the story already on screen (a cover arriving late, another beat, progress).
+  // Updates the row for the story already on screen (another beat).
   // Distinct from persistNewStory: this must never insert, or advancing a beat would duplicate the
   // story every time.
   async function persistStoryUpdate(story: PersistableStory) {
     const row = savedRowRef.current;
     if (!row || !userIdRef.current) return;
     const update = ++latestUpdateRef.current;
-    // A failed save gets two more tries: a cover is only ever sent once, so nothing later would make up
-    // for it. Dropped as soon as there is a newer update, which carries everything this one does.
+    // A failed save gets two more tries: the last page of a story has no later save to make up for it.
+    // Dropped as soon as there is a newer update, which carries everything this one does.
     for (const retryAfterMs of [2_000, 8_000, null]) {
       try {
         await updateStory(row.id, story);
@@ -459,9 +462,16 @@ function CreateApp() {
     deleteCoverBlob(url);
   }
 
-  // Non-blocking cover generation (#38): runs after the story is already on screen. Guarded by the
-  // same generationId as the story so a slow image resolving after a regenerate/nav doesn't apply.
-  async function generateCover(selections: ReturnType<typeof currentSelections>, title: string, story: string, generationId: number) {
+  // Non-blocking cover generation (#38), the same for both modes: runs after the story is already on
+  // screen. The generationId only decides whether THIS SCREEN still wants it. The cover is paid for
+  // either way, so it goes to the story it was painted for, wherever that is by now (keepCover).
+  async function generateCover(
+    selections: ReturnType<typeof currentSelections>,
+    title: string,
+    story: PersistableStory,
+    saving: Promise<string | null>,
+    generationId: number,
+  ) {
     setCoverStatus("loading");
     updateCoverUrl(null);
     try {
@@ -471,24 +481,47 @@ function CreateApp() {
         body: JSON.stringify({ selections, title }),
       });
       const data = await response.json();
-      if (activeGenerationRef.current !== generationId) return;
+      const onScreen = activeGenerationRef.current === generationId;
       if (!response.ok || typeof data.imageUrl !== "string") {
         // 422 means the model declined this character even without its name (#103). Nothing to
         // retry, so the reader says that instead of implying a hiccup.
-        setCoverStatus(data?.reason === "refused" ? "refused" : "failed");
+        if (onScreen) setCoverStatus(data?.reason === "refused" ? "refused" : "failed");
         return;
       }
-      updateCoverUrl(data.imageUrl);
-      setCoverStatus("loaded");
-      // Same story, new cover - an in-place update, so the slot keeps the library row id it is
-      // mirroring. saveContinueStory here would drop it, and deleting this story from the Library
-      // later would leave its Continue card stranded on Home.
-      updateContinueStory({ title, story, ...selections, imageUrl: data.imageUrl });
-      void persistStoryUpdate({ title, story, ...selections, imageUrl: data.imageUrl });
+      if (onScreen) {
+        updateCoverUrl(data.imageUrl);
+        setCoverStatus("loaded");
+      }
+      void keepCover(story, data.imageUrl, saving, onScreen);
     } catch {
       if (activeGenerationRef.current !== generationId) return;
       setCoverStatus("failed");
     }
+  }
+
+  // Saves a finished cover with its story, on this device and in the library. If the story is in neither
+  // (regenerated or deleted in the meantime), nothing will ever point at the picture, so it's deleted.
+  async function keepCover(story: PersistableStory, imageUrl: string, saving: Promise<string | null>, onScreen: boolean) {
+    const onDevice = attachCover(imageUrl, story);
+    // The slot knows the row of a story made as a guest and saved by signing in since.
+    const rowId = (await saving) ?? savedSlotFor(story)?.id;
+    if (rowId) {
+      // A cover is only ever sent once, so a failed save gets two more tries.
+      for (const retryAfterMs of [2_000, 8_000, null]) {
+        try {
+          if (await saveCover(rowId, story, imageUrl)) {
+            refreshLibrary();
+            return;
+          }
+          break;
+        } catch {
+          // Can't tell whether it was saved, so leave the picture alone.
+          if (retryAfterMs === null) return;
+          await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
+        }
+      }
+    }
+    if (!onDevice && !onScreen) deleteCoverBlob(imageUrl);
   }
 
   async function generateStory() {
@@ -525,13 +558,17 @@ function CreateApp() {
       }
       setGeneratedStory({ title: data.title, story: data.story });
       resetSaveAsk();
-      saveContinueStory({ title: data.title, story: data.story, ...selections });
-      trackSave(persistNewStory({ title: data.title, story: data.story, ...selections }));
+      const newStory = { title: data.title, story: data.story, ...selections };
+      // Read again: the old story's cover may have arrived while this one was being written.
+      const outgoingCover = previousImageUrl ?? getSlotCover();
+      saveContinueStory(newStory);
+      const saving = persistNewStory(newStory);
+      trackSave(saving);
       // The new story now owns the continue slot (with no image yet), so the old cover is orphaned.
-      discardCover(previousImageUrl);
+      discardCover(outgoingCover);
       setView("success");
       if (illustrate) {
-        void generateCover(selections, data.title, data.story, generationId);
+        void generateCover(selections, data.title, newStory, saving, generationId);
       }
     } catch {
       if (activeGenerationRef.current !== generationId) return;
@@ -544,7 +581,8 @@ function CreateApp() {
 
   // `isNew` picks insert-or-replace vs. update-in-place. Every beat after the first is an update, so
   // getting this wrong would write a fresh library row per beat.
-  function persistInteractive(story: InteractiveStory, imageUrl: string | null, isNew = false) {
+  // Resolves to the library row's id for a new story, as persistNewStory does.
+  function persistInteractive(story: InteractiveStory, imageUrl: string | null, isNew = false): Promise<string | null> {
     // Arc progress (beats so far / target length) is a truer "% read" for a branching story than
     // scroll position - it's what the reader's own progress bar already shows (D3 deviation, noted
     // in the plan). Classic stories instead write scroll fraction from the reader itself.
@@ -556,7 +594,9 @@ function CreateApp() {
     if (isNew) saveContinueStory(slot);
     else updateContinueStory(slot);
     if (isNew) {
-      trackSave(persistNewStory(slot));
+      const saving = persistNewStory(slot);
+      trackSave(saving);
+      return saving;
     } else {
       void persistStoryUpdate(slot);
       // Progress travels on its own path (see persistProgress) - updateStory writes content columns
@@ -567,6 +607,7 @@ function CreateApp() {
       // StoryReader alone), so an interactive row's time_spent is 0 already and this writes it back
       // unchanged. Arc progress is the number that actually moves here.
       persistProgress(progress, 0);
+      return Promise.resolve(null);
     }
   }
 
@@ -579,34 +620,6 @@ function CreateApp() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
     return data as StepResult;
-  }
-
-  // Single cover for an interactive story (#38), same as classic. Persists against the LATEST beats
-  // (via the ref) so a cover arriving after the reader advanced doesn't roll the saved story back.
-  async function generateInteractiveCover(selections: ReturnType<typeof currentSelections>, title: string, generationId: number) {
-    setCoverStatus("loading");
-    updateCoverUrl(null);
-    try {
-      const response = await fetch("/api/generate-illustration", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selections, title }),
-      });
-      const data = await response.json();
-      if (activeGenerationRef.current !== generationId) return;
-      if (!response.ok || typeof data.imageUrl !== "string") {
-        // 422 means the model declined this character even without its name (#103). Nothing to
-        // retry, so the reader says that instead of implying a hiccup.
-        setCoverStatus(data?.reason === "refused" ? "refused" : "failed");
-        return;
-      }
-      updateCoverUrl(data.imageUrl);
-      setCoverStatus("loaded");
-      if (interactiveStoryRef.current) persistInteractive(interactiveStoryRef.current, data.imageUrl);
-    } catch {
-      if (activeGenerationRef.current !== generationId) return;
-      setCoverStatus("failed");
-    }
   }
 
   // Starts an interactive story: seeds an empty state and generates the opening beat behind the
@@ -646,14 +659,16 @@ function CreateApp() {
       };
       setStory(story);
       resetSaveAsk();
-      persistInteractive(story, null, true);
+      // Read again: the old story's cover may have arrived while this one was being written.
+      const outgoingCover = previousImageUrl ?? getSlotCover();
+      const saving = persistInteractive(story, null, true);
       // A story that ends on its opening beat is rare but possible (the model reading a "quick" arc
       // aggressively). Treat it like any other ending rather than letting it slip past the ask.
       if (story.ended) maybeAskToSave();
       // The new story owns the continue slot now, so any previous cover Blob is orphaned (#46).
-      discardCover(previousImageUrl);
+      discardCover(outgoingCover);
       setView("success");
-      if (illustrate) void generateInteractiveCover(selections, res.title, generationId);
+      if (illustrate) void generateCover(selections, res.title, { mode: "interactive", interactive: story }, saving, generationId);
     } catch (error) {
       if (activeGenerationRef.current !== generationId) return;
       setGenerationError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
@@ -735,6 +750,7 @@ function CreateApp() {
   // Leaving a finished interactive story ("Make another story") - same cleanup as the classic
   // "Back to setup", then a fresh Setup from step 1.
   function handleInteractiveExit() {
+    abandonInFlightGeneration();
     clearFinishedStory();
     // The library keeps its copy; we just stop tracking it, so the next story is its own row.
     releaseSavedRow();
@@ -751,6 +767,7 @@ function CreateApp() {
   // Regenerating overwrites it instead (handled inside generateStory), and navigating Home via the
   // nav menu deliberately does NOT clear it, so Home can still offer to resume this story.
   function handleBackToSetupFromReader() {
+    abandonInFlightGeneration();
     clearFinishedStory();
     // The library keeps its copy; we just stop tracking it, so the next story is its own row.
     releaseSavedRow();
@@ -949,6 +966,19 @@ function CreateApp() {
     setView("setup");
   }
 
+  // A cover that finished after this story was left and re-opened reaches the slot, not this screen's own
+  // state, so take it from there.
+  const storyOnScreen: PersistableStory | null =
+    mode === "interactive"
+      ? interactiveStory && { mode, interactive: interactiveStory }
+      : generatedStory && { ...generatedStory, ...currentSelections() };
+  const lateCoverUrl =
+    view === "success" && !coverUrl && continueStory?.imageUrl && storyOnScreen && isSameStory(continueStory, storyOnScreen)
+      ? continueStory.imageUrl
+      : null;
+  const shownCoverUrl = coverUrl ?? lateCoverUrl;
+  const shownCoverStatus: CoverStatus = lateCoverUrl ? "loaded" : coverStatus;
+
   // The Customize stage's controls (SetupDeck wraps them in its themed scroll + sticky Create bar).
   // Passed as a fragment of siblings so the deck can lay them out one-per-column (portrait) or
   // two-up (landscape/tablet) via its own grid.
@@ -1070,8 +1100,8 @@ function CreateApp() {
         <InteractiveStoryReader
           genreSelection={genreSelection}
           story={interactiveStory}
-          coverStatus={coverStatus}
-          coverUrl={coverUrl}
+          coverStatus={shownCoverStatus}
+          coverUrl={shownCoverUrl}
           isStepping={isStepping}
           stepError={stepError}
           onAdvance={advanceInteractive}
@@ -1086,8 +1116,8 @@ function CreateApp() {
           genreSelection={genreSelection}
           title={generatedStory.title}
           story={generatedStory.story}
-          coverStatus={coverStatus}
-          coverUrl={coverUrl}
+          coverStatus={shownCoverStatus}
+          coverUrl={shownCoverUrl}
           // Resume scrolls back to where this story was left off; a freshly generated story has no
           // slot progress yet (0 = open at top). Classic slots leave `mode` absent, so match on
           // "not interactive" rather than "=== classic". Banked reading time carries over the same way.
