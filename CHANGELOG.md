@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-22
+
+### Added
+
+- 21:27 - **[AGENTS.md](AGENTS.md)**: written by `npm run dev` since this Next.js version, and re-created if deleted. It tells AI coding tools to read the bundled Next.js docs and to follow Next.js's upgrade reminders unless you've said no.
+
+### Security
+
+- 21:27 - **Next.js updated from 16.3.1 to 16.5.3**, along with its lint rules and its image library (`sharp`). This closes the published security holes in both. No app code changed ([package.json](package.json)).
+
 ## 2026-12-19
 
 ### Added
