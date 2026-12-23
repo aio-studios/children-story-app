@@ -239,6 +239,8 @@ export function updateContinueStory(story: Saveable<ContinueStory>) {
   if (existing.id) merged.id = existing.id;
   if (merged.progress === undefined) merged.progress = existing.progress;
   if (merged.timeSpent === undefined) merged.timeSpent = existing.timeSpent;
+  // A cover can reach the slot while the story isn't on screen (attachCover), so the caller may not know.
+  if (merged.imageUrl === undefined) merged.imageUrl = existing.imageUrl;
   saveContinueStory(merged);
 }
 
@@ -255,6 +257,20 @@ export function attachRowId(rowId: string, expected?: Saveable<ContinueStory>) {
   writeSlot({ ...slot, id: rowId });
 }
 
+// Puts a finished cover on the slot, if it still holds the story the cover was painted for. Returns
+// whether it did. Never creates a slot: by now the reader may have finished with that story.
+export function attachCover(imageUrl: string, story: Saveable<ContinueStory>): boolean {
+  const slot = readSlot();
+  if (!slot || !isSameStory(slot, story)) return false;
+  writeSlot({ ...slot, imageUrl });
+  return true;
+}
+
+// The cover the slot holds right now, for a caller whose rendered copy of the slot may be out of date.
+export function getSlotCover(): string | null {
+  return readSlot()?.imageUrl ?? null;
+}
+
 // The slot's story, if no library row backs it yet (#92 Step 11).
 export function getUnsavedStory(): ContinueStory | null {
   const slot = readSlot();
@@ -267,7 +283,7 @@ export function savedSlotFor(story: Saveable<ContinueStory>): (ContinueStory & {
   return slot?.id && isSameStory(slot, story) ? { ...slot, id: slot.id } : null;
 }
 
-function isSameStory(a: Saveable<ContinueStory>, b: Saveable<ContinueStory>): boolean {
+export function isSameStory(a: Saveable<ContinueStory>, b: Saveable<ContinueStory>): boolean {
   return storyIdentity(a) === storyIdentity(b);
 }
 

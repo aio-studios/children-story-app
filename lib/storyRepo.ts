@@ -1,6 +1,6 @@
 import { createClient } from "./supabase/client";
 import { deleteCoverBlob } from "./coverBlob";
-import { ContinueStory, storyIdentity } from "./storyHistory";
+import { ContinueStory, isSameStory, storyIdentity } from "./storyHistory";
 import { fromRow, toContentColumns, toRow, SavedStory, StoryRow } from "./stories";
 
 // Data access for `public.stories`. Every Supabase call for stories lives here, so the hooks stay
@@ -161,9 +161,13 @@ export async function updateStory(
   // finished - which also suppresses the end-of-story sign-in ask, since that reads the same rule.
   { resetProgress = false }: { resetProgress?: boolean } = {},
 ): Promise<SavedStory> {
+  const columns: Partial<StoryRow> = toContentColumns(story);
+  if (resetProgress) Object.assign(columns, { progress: 0, time_spent: 0 });
+  // The same story never loses its cover: having none here means the caller hasn't heard about it yet.
+  else if (!story.imageUrl) delete columns.image_url;
   const { data, error } = await createClient()
     .from("stories")
-    .update(resetProgress ? { ...toContentColumns(story), progress: 0, time_spent: 0 } : toContentColumns(story))
+    .update(columns)
     .eq("id", id)
     .select(COLUMNS)
     .maybeSingle<StoryRow>();
@@ -179,6 +183,27 @@ export async function updateStory(
   const saved = fromRow(data);
   if (!saved) fail("update", "the saved story could not be read back");
   return saved;
+}
+
+// Puts a finished cover on a row, touching nothing else: by the time it arrives the story may have more
+// pages than the caller knows about. Returns false if the row is gone or a regenerate has put a
+// different story in it.
+export async function saveCover(
+  id: string,
+  story: WithoutSavedAt<ContinueStory>,
+  imageUrl: string,
+): Promise<boolean> {
+  const current = await getStory(id);
+  if (!current || !isSameStory(current, story)) return false;
+  const { data, error } = await createClient()
+    .from("stories")
+    .update({ image_url: imageUrl })
+    .eq("id", id)
+    // In case a regenerate lands between the check above and this write.
+    .eq("title", story.mode === "interactive" ? story.interactive.title : story.title)
+    .select("id");
+  if (error) fail("save cover", error.message);
+  return (data ?? []).length > 0;
 }
 
 // Saves a NEWLY generated story - a first generation, or a regenerate.
