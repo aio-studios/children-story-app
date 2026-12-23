@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-22
+
+### Added
+
+- 21:20 - **[scripts/verify-interactive-safety.mjs](scripts/verify-interactive-safety.mjs)**: 19 free checks for the fix below, using a fake AI. The old code fails 10 of them.
+
+### Security
+
+- 21:20 - **Interactive stories now get the same safety checks as classic ones** ([app/api/story-step/route.ts](app/api/story-step/route.ts)).
+  - **What you type in setup** (your own world, hero or lesson) is checked before the first page is written. Before, only classic stories checked it.
+  - **The title and the choices** are checked along with the page text, before a child sees them. Before, only the page text was. No extra AI calls for this.
+
 ## 2026-12-19
 
 ### Added
