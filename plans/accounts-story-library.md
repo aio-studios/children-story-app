@@ -1,6 +1,6 @@
 # Accounts + Story Library — Implementation Plan
 
-**Overall Progress:** `99%` — Steps 1–11 built; Step 12 built and reviewed 2026-12-19. Left: the live Supabase steps, final UAT, merge. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
+**Overall Progress:** `100%` — shipped to live 2026-12-19 (PR #115), #92 closed. Earlier: Steps 1–8 complete and verified, plus a Settings screen pulled forward out of Step 9. **Six** gates green (37/37 sheet, 18/18 Home shelf, 42/42 screen, 29/29 settings, 16/16 persistence, 30/30 covers). **Step 8 UAT PASSED 2026-10-10** (Sarthak, on the dev database); #67 closed. Step 9 (Privacy) built 2026-10-11, awaiting UAT.
 
 **Issue:** [#92](https://github.com/aio-studios/children-story-app/issues/92) (sub-issue A of epic [#23](https://github.com/aio-studios/children-story-app/issues/23))
 **Design:** [docs/designs/library-accounts-directions.html](../docs/designs/library-accounts-directions.html) — Direction A, frames A1–A3
@@ -14,7 +14,7 @@
 1. ✅ Decided 2026-12-19 (Sarthak): the sign-in email keeps both the link and the code. Accepted risks: a mail scanner can open the link first and use up both, and someone can send a parent a link that signs them in to the sender's account. If either happens for real, put a "Sign in" button page behind the link, or send only the code.
 2. ✅ LIVE Supabase done 2026-12-19, with Sarthak's OK: `{{ .Token }}` in both email templates, Site URL set to `https://children-story-app-lac.vercel.app`, `/auth/callback` on that address added to the redirect list (it was missing), migration 004 run. Confirmed: 003 is there, 60 s between emails, RLS on. Live sends at most 30 emails an hour: raise it before sharing widely. Brevo had switched the live key off after 90 idle days; reactivated the same day.
 3. ✅ The two paid gates passed 2026-12-19: signed-in library 16/16, covers 34/34 (real stories and pictures, dev project, stand-in Upstash).
-4. ✅ Final UAT passed 2026-12-19 on Sarthak's phone, against the live Supabase project (real emailed code). Left: merge (needs Sarthak's OK), then close #92.
+4. ✅ Final UAT passed 2026-12-19 on Sarthak's phone, against the live Supabase project (real emailed code). Merged and #92 closed the same day.
 
 - **UAT round 1 (2026-12-19) failed:** signed in, nothing saved. The session the link opened in had no story (a different browser session, or "Make another story" was tapped first; not confirmed which). Fixed with a typed sign-in code.
 - **UAT round 2 (2026-12-19): the code worked, but nothing was saved.** By the logs and the dev database, the guest story was gone before the email was asked for: leaving the reader cleared it. Reproduced in the gate, then fixed: a story with no library row is never cleared on leaving, only replaced by the next one.
