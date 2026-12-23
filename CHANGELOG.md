@@ -6,10 +6,12 @@ All notable changes to this project are documented here, grouped by day, each en
 
 ### Added
 
+- 21:27 - **[AGENTS.md](AGENTS.md)**: written by `npm run dev` since this Next.js version, and re-created if deleted. It tells AI coding tools to read the bundled Next.js docs and to follow Next.js's upgrade reminders unless you've said no.
 - 21:20 - **[scripts/verify-interactive-safety.mjs](scripts/verify-interactive-safety.mjs)**: 19 free checks for the fix below, using a fake AI. The old code fails 10 of them.
 
 ### Security
 
+- 21:27 - **Next.js updated from 16.3.1 to 16.5.3**, along with its lint rules and its image library (`sharp`). This closes the published security holes in both. No app code changed ([package.json](package.json)).
 - 21:20 - **Interactive stories now get the same safety checks as classic ones** ([app/api/story-step/route.ts](app/api/story-step/route.ts)).
   - **What you type in setup** (your own world, hero or lesson) is checked before the first page is written. Before, only classic stories checked it.
   - **The title and the choices** are checked along with the page text, before a child sees them. Before, only the page text was. No extra AI calls for this.
