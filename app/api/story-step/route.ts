@@ -6,10 +6,11 @@ import { checkStepConnectionCeiling, checkStepRateLimit } from "@/lib/rateLimit"
 import { clientIp, rateLimitKey } from "@/lib/rateLimitKey";
 import { MAX_CUSTOM_TEXT_LENGTH } from "@/lib/storyOptions";
 import { buildStepPrompt } from "@/lib/stepPrompt";
-import { validateSelections } from "@/lib/validateSelections";
+import { collectCustomText, validateSelections } from "@/lib/validateSelections";
 
 const GENERIC_ERROR_MESSAGE = "Oops! Our storyteller is having a little trouble right now. Please try again.";
 const RATE_LIMIT_ERROR_MESSAGE = "Whoa, slow down a moment! Give the story a few seconds to catch up.";
+const CUSTOM_ENTRY_BLOCK_MESSAGE = "Hmm, let's try a different idea! Please adjust your custom entry and try again.";
 const INPUT_BLOCK_MESSAGE = "Hmm, let's try a different idea! Please pick another direction or reword your own.";
 const BEAT_BLOCK_MESSAGE = "Hmm, that part didn't turn out right. Try continuing again or pick a different direction.";
 
@@ -94,16 +95,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  // Any user-authored direction (a picked choice or free text) is untrusted input into the prompt -
-  // run it through the same rules filter + classifier the one-shot flow uses on custom entries.
-  if (action.kind === "choice" || action.kind === "freeText") {
-    if (containsBlockedContent(action.text)) {
-      return blockUnsafe("rules-based filter", INPUT_BLOCK_MESSAGE);
+  // Everything the user typed is untrusted input into the prompt - run it through the same rules filter
+  // + classifier the one-shot flow uses on custom entries. The setup is checked on the opening beat
+  // only: it's locked after that, and re-checking it could cut a reader off mid-story. A caller faking
+  // earlier beats can skip this check, but every beat's output is still checked below.
+  const isOpening = story.beats.length === 0;
+  const setupText = isOpening ? collectCustomText(story.selections) : null;
+  const directionText = action.kind === "continue" ? null : action.text;
+  const inputText = [setupText, directionText].filter(Boolean).join("\n");
+  if (inputText) {
+    const blockMessage = setupText ? CUSTOM_ENTRY_BLOCK_MESSAGE : INPUT_BLOCK_MESSAGE;
+    if (containsBlockedContent(inputText)) {
+      return blockUnsafe("rules-based filter", blockMessage);
     }
     try {
-      const inputCheck = await classifySafety(action.text);
+      const inputCheck = await classifySafety(inputText);
       if (!inputCheck.safe) {
-        return blockUnsafe("input classifier", INPUT_BLOCK_MESSAGE);
+        return blockUnsafe("input classifier", blockMessage);
       }
     } catch (error) {
       console.error("Step input safety check failed:", error);
@@ -143,16 +151,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: GENERIC_ERROR_MESSAGE }, { status: 502 });
   }
 
-  try {
-    const outputCheck = await classifySafety(parsed.beatText);
-    if (!outputCheck.safe) {
-      return blockUnsafe("output classifier", BEAT_BLOCK_MESSAGE);
-    }
-  } catch (error) {
-    console.error("Step output safety check failed:", error);
-    return NextResponse.json({ error: GENERIC_ERROR_MESSAGE }, { status: 502 });
-  }
-
   // Enforce the arc range regardless of what the model returned: hard-cap forces an ending at max,
   // and the floor prevents ending before the minimum beat count. Ending clears the choices.
   const nextBeat = story.arc.current + 1;
@@ -160,7 +158,21 @@ export async function POST(request: Request) {
   const choices = isEnding ? [] : parsed.choices.filter((c) => c.trim().length > 0).slice(0, 3);
 
   // The title is only meaningful on the opening beat; the client keeps its first one thereafter.
-  const title = story.beats.length === 0 ? parsed.title : story.title;
+  const title = isOpening ? parsed.title : story.title;
+
+  // Checks everything new the reader is about to see: the title and choices are model output too. The
+  // title is only checked when it's written, since re-checking it could cut a reader off mid-story.
+  try {
+    const outputCheck = await classifySafety(
+      [...(isOpening ? [title] : []), parsed.beatText, ...choices].join("\n"),
+    );
+    if (!outputCheck.safe) {
+      return blockUnsafe("output classifier", BEAT_BLOCK_MESSAGE);
+    }
+  } catch (error) {
+    console.error("Step output safety check failed:", error);
+    return NextResponse.json({ error: GENERIC_ERROR_MESSAGE }, { status: 502 });
+  }
 
   return NextResponse.json({ title, beatText: parsed.beatText, choices, isEnding });
 }
