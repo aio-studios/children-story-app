@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-25
+
+### Added
+
+- 15:25 - **Automatic checks on every pull request** ([.github/workflows/checks.yml](.github/workflows/checks.yml)). GitHub now runs types, lint and a production build on each one, and again on `main` after a merge. Free, and it uses no keys. Lint warnings don't fail it, only errors do.
+
+## 2026-12-22
+
+### Added
+
+- 21:27 - **[AGENTS.md](AGENTS.md)**: written by `npm run dev` since this Next.js version, and re-created if deleted. It tells AI coding tools to read the bundled Next.js docs and to follow Next.js's upgrade reminders unless you've said no.
+- 21:20 - **[scripts/verify-interactive-safety.mjs](scripts/verify-interactive-safety.mjs)**: 19 free checks for the fix below, using a fake AI. The old code fails 10 of them.
+- 21:51 - **[scripts/verify-late-cover.mjs](scripts/verify-late-cover.mjs)**: 24 free checks for the fix below.
+
+### Fixed
+
+- 21:51 - **A cover is no longer lost if you leave while it's being painted** ([app/create/page.tsx](app/create/page.tsx), [lib/storyHistory.ts](lib/storyHistory.ts), [lib/storyRepo.ts](lib/storyRepo.ts)). Each one costs about $0.04. Both story modes, signed in or not.
+  - **Home, New story, Back to setup:** the story gets its cover when it's ready, on the device and in the library. If you're already back in the story, it appears there.
+  - **Regenerate:** the replaced story's cover is deleted instead of staying in storage for good.
+  - **"Back to setup" while signed in** no longer brings the Continue card back once the cover arrives.
+
+### Security
+
+- 21:27 - **Next.js updated from 16.3.1 to 16.5.3**, along with its lint rules and its image library (`sharp`). This closes the published security holes in both. No app code changed ([package.json](package.json)).
+- 21:20 - **Interactive stories now get the same safety checks as classic ones** ([app/api/story-step/route.ts](app/api/story-step/route.ts)).
+  - **What you type in setup** (your own world, hero or lesson) is checked before the first page is written. Before, only classic stories checked it.
+  - **The title and the choices** are checked along with the page text, before a child sees them. Before, only the page text was. No extra AI calls for this.
+
 ## 2026-12-19
 
 ### Added

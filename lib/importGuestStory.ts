@@ -14,7 +14,7 @@ let inFlight: Promise<ImportNotice | null> | null = null;
 // The normal save of a story just made while signed in. Its slot has no row id until that insert comes
 // back, so without waiting, leaving for the Library and returning mid-save would import it twice.
 let pendingSave: Promise<unknown> = Promise.resolve();
-export function trackSave(save: Promise<void>): void {
+export function trackSave(save: Promise<unknown>): void {
   pendingSave = Promise.allSettled([pendingSave, save]);
 }
 
