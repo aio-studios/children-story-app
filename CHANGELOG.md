@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here, grouped by day, each entry timestamped.
 
+## 2026-12-25
+
+### Added
+
+- 15:25 - **Automatic checks on every pull request** ([.github/workflows/checks.yml](.github/workflows/checks.yml)). GitHub now runs types, lint and a production build on each one, and again on `main` after a merge. Free, and it uses no keys. Lint warnings don't fail it, only errors do.
+
 ## 2026-12-22
 
 ### Added
