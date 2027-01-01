@@ -1,12 +1,13 @@
 # Storykins *(working title — not final)*
 
-**Last updated:** 2026-07-23 22:14
-**Status:** Day 1 (MVP) shipped and live — [try it](https://children-story-app-lac.vercel.app/). Day 2 (accounts, ongoing conversation) not started.
+**Last updated:** 2026-12-19 22:57
+**Status:** v3 is live with optional accounts and a story library: [try it](https://children-story-app-lac.vercel.app/). Still to come from Day 2: saving your own characters and ongoing conversation.
 
 ## Releases
 
 | Version | Date | Notes |
 |---|---|---|
+| [v3.0.0](https://github.com/aio-studios/children-story-app/releases/tag/v3.0.0) | 2026-12-19 | Accounts and a story library: optional passwordless sign-in, last 20 stories on any device, privacy page and account deletion, landing page |
 | [v2.0.0](https://github.com/aio-studios/children-story-app/releases/tag/v2.0.0) | 2026-08-10 | Interactive, illustrated, mobile-native — branching stories, AI illustrations, full V2 UI (Create-first home, immersive setup deck, responsive nav), iPad/landscape reader |
 | [v1.0.0](https://github.com/aio-studios/children-story-app/releases/tag/v1.0.0) | 2026-07-23 | Day 1 MVP — one-shot AI story generation, content safety, storybook reading view |
 
